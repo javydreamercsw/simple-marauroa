@@ -107,7 +107,7 @@ public final class PackagedCardPersistenceSmoke {
             factory = invoke(persistence, null, "createEntityManagerFactory",
                     new Class<?>[]{String.class, Map.class},
                     "Card_Game_Interface_TestPU", properties);
-            manager = invoke(managerApi, factory, "createEntityManager", new Class<?>[0]);
+            manager = invoke(factoryApi, factory, "createEntityManager", new Class<?>[0]);
             transaction = invoke(managerApi, manager, "getTransaction", new Class<?>[0]);
             invoke(transactionApi, transaction, "begin", new Class<?>[0]);
             Class<?> cardType = loader.loadClass(
