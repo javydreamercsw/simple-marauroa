@@ -43,7 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import javax.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManagerFactory;
 import org.h2.tools.RunScript;
 
 /** Test-only database setup. All H2 files live below a caller-provided directory. */
@@ -69,7 +69,7 @@ public final class CardDatabaseTestSupport {
     static DataBaseCardStorage<Object> open(Path databaseDirectory, String puName,
             String ddlMode) throws IOException, DBException {
         Map<String, String> overrides = new HashMap<>();
-        overrides.put("javax.persistence.jdbc.url", databaseUrl(databaseDirectory));
+        overrides.put("jakarta.persistence.jdbc.url", databaseUrl(databaseDirectory));
         if (ddlMode != null) {
             overrides.put("eclipselink.ddl-generation", ddlMode);
         }

@@ -13,7 +13,7 @@ import com.reflexit.magiccards.core.model.storage.IStorage;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import javax.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManagerFactory;
 
 /**
  *

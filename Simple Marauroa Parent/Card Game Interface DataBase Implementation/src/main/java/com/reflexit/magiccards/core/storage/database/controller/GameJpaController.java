@@ -7,18 +7,18 @@ package com.reflexit.magiccards.core.storage.database.controller;
 
 import java.io.Serializable;
 
-import javax.persistence.Query;
-import javax.persistence.EntityNotFoundException;
-import javax.persistence.criteria.CriteriaQuery;
-import javax.persistence.criteria.Root;
+import jakarta.persistence.Query;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Root;
 
 import com.reflexit.magiccards.core.storage.database.CardSet;
 
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.persistence.EntityManager;
-import javax.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 
 import com.reflexit.magiccards.core.storage.database.Game;
 import com.reflexit.magiccards.core.storage.database.controller.exceptions.IllegalOrphanException;
