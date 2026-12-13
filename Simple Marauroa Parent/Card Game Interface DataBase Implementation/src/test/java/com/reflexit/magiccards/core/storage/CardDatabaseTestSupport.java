@@ -1,0 +1,281 @@
+package com.reflexit.magiccards.core.storage;
+
+import com.reflexit.magiccards.core.model.storage.db.DBException;
+import com.reflexit.magiccards.core.storage.database.Card;
+import com.reflexit.magiccards.core.storage.database.CardAttribute;
+import com.reflexit.magiccards.core.storage.database.CardCollection;
+import com.reflexit.magiccards.core.storage.database.CardCollectionHasCard;
+import com.reflexit.magiccards.core.storage.database.CardCollectionType;
+import com.reflexit.magiccards.core.storage.database.CardHasCardAttribute;
+import com.reflexit.magiccards.core.storage.database.CardPK;
+import com.reflexit.magiccards.core.storage.database.CardSet;
+import com.reflexit.magiccards.core.storage.database.CardSetPK;
+import com.reflexit.magiccards.core.storage.database.CardType;
+import com.reflexit.magiccards.core.storage.database.Game;
+import com.reflexit.magiccards.core.storage.database.controller.CardAttributeJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardCollectionHasCardJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardCollectionJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardCollectionTypeJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardHasCardAttributeJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardSetJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.CardTypeJpaController;
+import com.reflexit.magiccards.core.storage.database.controller.GameJpaController;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import javax.persistence.EntityManagerFactory;
+import org.h2.tools.RunScript;
+
+/** Test-only database setup. All H2 files live below a caller-provided directory. */
+public final class CardDatabaseTestSupport {
+
+    public static final String FIXTURE_RESOURCE = "/legacy-card-database/eclipselink-2.7.7.sql";
+    public static final String USER = "root";
+    public static final String PASSWORD = "card_manager";
+    public static final List<String> MAPPED_TABLES = List.of(
+            "game", "card_type", "card_set", "card", "card_attribute",
+            "card_has_card_attribute", "card_collection_type", "card_collection",
+            "card_collection_has_card", "card_set_has_card", "card_id");
+
+    private CardDatabaseTestSupport() {
+    }
+
+    static String databaseUrl(Path databaseDirectory) throws IOException {
+        Path root = databaseDirectory.toAbsolutePath().normalize();
+        Files.createDirectories(root);
+        return "jdbc:h2:file:" + root.resolve("card_manager").toString() + ";NON_KEYWORDS=VALUE";
+    }
+
+    static DataBaseCardStorage<Object> open(Path databaseDirectory, String puName,
+            String ddlMode) throws IOException, DBException {
+        Map<String, String> overrides = new HashMap<>();
+        overrides.put("javax.persistence.jdbc.url", databaseUrl(databaseDirectory));
+        if (ddlMode != null) {
+            overrides.put("eclipselink.ddl-generation", ddlMode);
+        }
+        DataBaseCardStorage<Object> storage = new DataBaseCardStorage<>();
+        storage.setPU(puName);
+        storage.setDataBaseProperties(overrides);
+        try {
+            storage.initialize();
+            return storage;
+        } catch (RuntimeException exception) {
+            storage.close();
+            throw exception;
+        }
+    }
+
+    static void importLegacyFixture(Path databaseDirectory) throws IOException, SQLException {
+        if (CardDatabaseTestSupport.class.getResource(FIXTURE_RESOURCE) == null) {
+            throw new IOException("Missing legacy fixture resource " + FIXTURE_RESOURCE);
+        }
+        String url = databaseUrl(databaseDirectory);
+        try (Connection connection = java.sql.DriverManager.getConnection(url, USER, PASSWORD);
+                Reader script = new InputStreamReader(
+                        CardDatabaseTestSupport.class.getResourceAsStream(FIXTURE_RESOURCE),
+                        StandardCharsets.UTF_8)) {
+            RunScript.execute(connection, script);
+        }
+    }
+
+    static Connection connect(Path databaseDirectory) throws IOException, SQLException {
+        return java.sql.DriverManager.getConnection(databaseUrl(databaseDirectory), USER, PASSWORD);
+    }
+
+    /** Seed one complete synthetic object graph using the generated JPA controllers. */
+    static void seedLegacyFixture(DataBaseCardStorage<Object> storage) throws Exception {
+        EntityManagerFactory emf = storage.getEntityManagerFactory();
+        Game game = new Game("Legacy Game");
+        new GameJpaController(emf).create(game);
+
+        CardType cardType = new CardType("legacy-type");
+        new CardTypeJpaController(emf).create(cardType);
+
+        CardSet cardSet = new CardSet(new CardSetPK(game.getId()),
+                "LEGACY", "Legacy Set", new Date(0L));
+        cardSet.setGame(game);
+        new CardSetJpaController(emf).create(cardSet);
+
+        Card card = new Card(new CardPK(cardType.getId()), "Legacy Card",
+                new byte[]{0, 1, 2, 127, -128, -1, 0});
+        card.setId("LEGACY-EXT-1");
+        card.setCardType(cardType);
+        new CardJpaController(emf).create(card);
+        if (card.getCardPK().getId() <= 0) {
+            throw new IllegalStateException("EclipseLink did not generate a positive CardPK.id");
+        }
+
+        cardSet = new CardSetJpaController(emf).findCardSet(cardSet.getCardSetPK());
+        cardSet.setCardList(new ArrayList<>());
+        cardSet.getCardList().add(card);
+        new CardSetJpaController(emf).edit(cardSet);
+
+        CardAttribute attribute = new CardAttribute("legacy-attribute");
+        new CardAttributeJpaController(emf).create(attribute);
+        CardHasCardAttribute cardAttribute = new CardHasCardAttribute(
+                card.getCardPK().getId(), card.getCardPK().getCardTypeId(), attribute.getId());
+        cardAttribute.setValue("legacy-value");
+        cardAttribute.setCard(card);
+        cardAttribute.setCardAttribute(attribute);
+        new CardHasCardAttributeJpaController(emf).create(cardAttribute);
+
+        CardCollectionType collectionType = new CardCollectionType("legacy-collection-type");
+        new CardCollectionTypeJpaController(emf).create(collectionType);
+        CardCollection collection = new CardCollection(collectionType.getId(), "Legacy Collection");
+        collection.setCardCollectionType(collectionType);
+        new CardCollectionJpaController(emf).create(collection);
+        CardCollectionHasCard collectionCard = new CardCollectionHasCard(
+                collection.getCardCollectionPK().getId(),
+                collection.getCardCollectionPK().getCardCollectionTypeId(),
+                card.getCardPK().getId(), card.getCardPK().getCardTypeId(), 3);
+        collectionCard.setCardCollection(collection);
+        collectionCard.setCard(card);
+        new CardCollectionHasCardJpaController(emf).create(collectionCard);
+    }
+
+    /** Semantic schema shape, excluding H2-generated constraint and catalog names. */
+    static Map<String, List<ColumnSnapshot>> schemaSnapshot(Connection connection)
+            throws SQLException {
+        DatabaseMetaData metadata = connection.getMetaData();
+        Map<String, List<ColumnSnapshot>> snapshots = new LinkedHashMap<>();
+        Map<String, ColumnSnapshotBuilder> columns = new LinkedHashMap<>();
+        for (String table : MAPPED_TABLES) {
+            List<ColumnSnapshotBuilder> tableColumns = new ArrayList<>();
+            try (ResultSet result = metadata.getColumns(null, "PUBLIC", table.toUpperCase(Locale.ROOT), null)) {
+                while (result.next()) {
+                    ColumnSnapshotBuilder column = new ColumnSnapshotBuilder(
+                            result.getString("COLUMN_NAME").toLowerCase(Locale.ROOT),
+                            result.getInt("ORDINAL_POSITION"), result.getInt("DATA_TYPE"),
+                            result.getInt("NULLABLE") != DatabaseMetaData.columnNoNulls,
+                            result.getInt("COLUMN_SIZE"));
+                    tableColumns.add(column);
+                    columns.put(key(table, column.name), column);
+                }
+            }
+            tableColumns.sort((left, right) -> Integer.compare(left.order, right.order));
+            List<ColumnSnapshot> snapshot = new ArrayList<>();
+            snapshots.put(table, snapshot);
+            for (ColumnSnapshotBuilder ignored : tableColumns) {
+                snapshot.add(null);
+            }
+            try (ResultSet keys = metadata.getPrimaryKeys(null, "PUBLIC", table.toUpperCase(Locale.ROOT))) {
+                while (keys.next()) {
+                    ColumnSnapshotBuilder column = columns.get(key(table,
+                            keys.getString("COLUMN_NAME").toLowerCase(Locale.ROOT)));
+                    column.keyType = "PRIMARY";
+                }
+            }
+            for (ColumnSnapshotBuilder column : tableColumns) {
+                snapshot.set(column.order - 1, column.snapshot());
+            }
+        }
+        for (String table : MAPPED_TABLES) {
+            try (ResultSet keys = metadata.getImportedKeys(null, "PUBLIC", table.toUpperCase(Locale.ROOT))) {
+                while (keys.next()) {
+                    String columnName = keys.getString("FKCOLUMN_NAME").toLowerCase(Locale.ROOT);
+                    ColumnSnapshotBuilder column = columns.get(key(table, columnName));
+                    column.keyType = "PRIMARY".equals(column.keyType)
+                            ? "PRIMARY+FOREIGN" : "FOREIGN";
+                    column.referencedTable = keys.getString("PKTABLE_NAME").toLowerCase(Locale.ROOT);
+                    column.referencedColumn = keys.getString("PKCOLUMN_NAME").toLowerCase(Locale.ROOT);
+                    List<ColumnSnapshot> tableSnapshot = snapshots.get(table);
+                    tableSnapshot.set(column.order - 1, column.snapshot());
+                }
+            }
+        }
+        return snapshots;
+    }
+
+    private static String key(String table, String column) {
+        return table + "." + column;
+    }
+
+    private static final class ColumnSnapshotBuilder {
+        private final String name;
+        private final int order;
+        private final int jdbcType;
+        private final boolean nullable;
+        private final int size;
+        private String keyType = "NONE";
+        private String referencedTable;
+        private String referencedColumn;
+
+        private ColumnSnapshotBuilder(String name, int order, int jdbcType,
+                boolean nullable, int size) {
+            this.name = name;
+            this.order = order;
+            this.jdbcType = jdbcType;
+            this.nullable = nullable;
+            this.size = size;
+        }
+
+        private ColumnSnapshot snapshot() {
+            return new ColumnSnapshot(name, jdbcType, nullable, size, keyType,
+                    referencedTable, referencedColumn);
+        }
+    }
+
+    static final class ColumnSnapshot {
+        private final String name;
+        private final int jdbcType;
+        private final boolean nullable;
+        private final int size;
+        private final String keyType;
+        private final String referencedTable;
+        private final String referencedColumn;
+
+        private ColumnSnapshot(String name, int jdbcType, boolean nullable, int size,
+                String keyType, String referencedTable, String referencedColumn) {
+            this.name = name;
+            this.jdbcType = jdbcType;
+            this.nullable = nullable;
+            this.size = size;
+            this.keyType = keyType;
+            this.referencedTable = referencedTable;
+            this.referencedColumn = referencedColumn;
+        }
+
+        String name() {
+            return name;
+        }
+
+        int jdbcType() {
+            return jdbcType;
+        }
+
+        boolean nullable() {
+            return nullable;
+        }
+
+        int size() {
+            return size;
+        }
+
+        String keyType() {
+            return keyType;
+        }
+
+        String referencedTable() {
+            return referencedTable;
+        }
+
+        String referencedColumn() {
+            return referencedColumn;
+        }
+    }
+}
