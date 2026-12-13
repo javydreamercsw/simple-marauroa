@@ -232,3 +232,10 @@ Confirm no Graphify artifacts, unrelated documents, `.idea/`, root `target/`, or
 Stage only `marauroa` and the two Task 4 documentation files in the parent. Commit as `build: finish Marauroa 3.9.8 follow-up`.
 
 Do not amend the baseline commits, force-push, or push any commits externally. Report verified behavior separately from the remaining untested legacy-state/browser-production risks.
+
+## Final review fixes
+
+- The worker closes the transaction pool once after draining, including after a worker-self `finish()` call. Ordinary owned H2 connections disable H2's autonomous close-on-exit hook, while legacy `AUTO_SERVER` configuration remains unchanged because H2 forbids disabling automatic close in that mode. Do not rely on this flag alone to hide closed-connection errors: it is paired with explicit worker-owned pool closure, and signal-shutdown safety in shared `AUTO_SERVER` mode is not claimed.
+- Direct Log4j declarations in `Simple-Server/pom.xml` and `Card Game Extension/pom.xml` use the exact existing `log4j:log4j-lts:1.2.18` coordinate and bundled bytes, eliminating the competing legacy 1.2.17 JAR.
+- For the existing legacy OneJar class loader only, standard Tomcat MBean descriptor loading is explicitly disabled because its malformed nested resource URLs otherwise cause unintended resolution attempts. This intentionally omits those MBeans from one-JAR operation; normal class-path deployments retain them.
+- Verify the full reactor and the actual one-JAR with a fresh persistent H2 database, normal CLI shutdown, SIGTERM, one Log4j JAR, no MBean host-resolution errors, and both testing ports closed. Repeated `finish()` must not close the pool more than once.

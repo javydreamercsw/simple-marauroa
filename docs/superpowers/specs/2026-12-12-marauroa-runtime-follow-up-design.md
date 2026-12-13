@@ -39,12 +39,17 @@ this is smaller than moving startup behavior into the core `init()` contract and
 preserves Simple's custom rule-processor setup rather than replacing its
 entry point.
 
-For the packaged one-JAR, register the known WebSocket endpoint explicitly through Tomcat's initializer and exclude the duplicate discovered initializer. This preserves normal lifecycle setup without depending on one-JAR annotation discovery or replacing the existing packaging. Ordinary shutdown verification uses Simple's documented `quit` command; direct OS-signal behavior with H2's independent JVM-close hook is not presented as verified.
+For the packaged one-JAR, register the known WebSocket endpoint explicitly through Tomcat's initializer and exclude the duplicate discovered initializer. This preserves normal lifecycle setup without depending on one-JAR annotation discovery or replacing the existing packaging. The legacy OneJar class loader provides malformed nested resource URLs for standard Tomcat MBean descriptors; explicitly disable that descriptor registry only for this class loader rather than treating resource paths as hosts. Standard class-path deployments retain normal JMX descriptor loading; legacy one-JAR operation intentionally does not offer those component MBeans.
 
 For database shutdown, wait for the existing queue worker to finish rather than
 silently terminating or discarding queued writes. Preserve its existing grace
-period. Replacing the queue or depending on H2 shutdown hooks was rejected as
-unnecessarily broad and nonportable.
+period. Replacing the queue was rejected as unnecessarily broad. The worker
+closes the transaction pool once after draining, so worker-self shutdown cannot
+close the database during its current command. Ordinary owned H2 connections
+disable H2's independent JVM-close hook and use this explicit closure instead.
+H2's `AUTO_SERVER` mode forbids that combination and retains its unchanged legacy
+behavior; signal-shutdown safety for that shared-database mode is not claimed.
+Both normal CLI quit and SIGTERM are verified for the ordinary owned-H2 case.
 
 ## Implementation constraints
 
