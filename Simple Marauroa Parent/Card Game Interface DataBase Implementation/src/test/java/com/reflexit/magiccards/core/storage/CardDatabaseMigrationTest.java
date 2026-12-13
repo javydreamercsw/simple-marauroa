@@ -210,6 +210,22 @@ public class CardDatabaseMigrationTest {
             }
             assertEquals(originalRows.get("card").get(0), currentRows.get("card").get(0));
             assertEquals(2, currentRows.get("card").size());
+            List<List<String>> expectedGenerators = new java.util.ArrayList<>();
+            List<String> expectedCardGenerator = null;
+            for (List<String> generator : originalRows.get("card_id")) {
+                List<String> expected = new java.util.ArrayList<>(generator);
+                expectedGenerators.add(expected);
+                if (generator.get(0).endsWith(":card")) {
+                    assertNull("Expected exactly one card generator", expectedCardGenerator);
+                    expectedCardGenerator = expected;
+                }
+            }
+            assertNotNull("Missing card generator", expectedCardGenerator);
+            int lastIdSeparator = expectedCardGenerator.get(1).lastIndexOf(':');
+            expectedCardGenerator.set(1, expectedCardGenerator.get(1).substring(0, lastIdSeparator + 1)
+                    + (oldGenerator + 1));
+            assertEquals("Only the card generator may advance",
+                    expectedGenerators, currentRows.get("card_id"));
             assertCard(new CardJpaController(factory).findCard(cardKey(1, 1)), "Legacy Card", TEXT);
             EntityManager reopenedRelations = factory.createEntityManager();
             try {
@@ -229,16 +245,14 @@ public class CardDatabaseMigrationTest {
         List<String> beforeSchema;
         Map<String, List<List<String>>> beforeRows;
         try (Connection connection = CardDatabaseTestSupport.connect(database)) {
-            beforeSchema = CardDatabaseTestSupport.schemaSignature(
-                    CardDatabaseTestSupport.schemaSnapshot(connection));
+            beforeSchema = CardDatabaseTestSupport.completeSchemaSignature(connection);
             beforeRows = CardDatabaseTestSupport.dataSnapshot(connection);
         }
 
         DataBaseCardStorage<Object> storage = CardDatabaseTestSupport.open(database, MAIN_PU, null);
         storage.close();
         try (Connection connection = CardDatabaseTestSupport.connect(database)) {
-            List<String> afterSchema = CardDatabaseTestSupport.schemaSignature(
-                    CardDatabaseTestSupport.schemaSnapshot(connection));
+            List<String> afterSchema = CardDatabaseTestSupport.completeSchemaSignature(connection);
             Map<String, List<List<String>>> afterRows = CardDatabaseTestSupport.dataSnapshot(connection);
             assertEquals("create-or-extend-tables changed semantic columns or keys",
                     beforeSchema, afterSchema);
@@ -305,18 +319,20 @@ public class CardDatabaseMigrationTest {
             boolean rejected = false;
             try {
                 transaction.begin();
-                manager.persist(invalid);
-                manager.flush();
-                fail("JPA accepted null required card text");
-            } catch (RuntimeException expected) {
-                rejected = true;
+                try {
+                    manager.persist(invalid);
+                    manager.flush();
+                    fail("JPA accepted null required card text");
+                } catch (RuntimeException expected) {
+                    rejected = isNotNullConstraintViolation(expected);
+                }
             } finally {
                 if (transaction.isActive()) {
                     transaction.rollback();
                 }
                 manager.close();
             }
-            assertTrue("The provider must reject the null LOB", rejected);
+            assertTrue("Expected nested H2 SQLState 23502 for null required text", rejected);
             assertFalse(transaction.isActive());
             EntityManager reader = factory.createEntityManager();
             try {
@@ -337,6 +353,16 @@ public class CardDatabaseMigrationTest {
         card.setId(externalId);
         new CardJpaController(factory).create(card);
         return card;
+    }
+
+    private static boolean isNotNullConstraintViolation(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException
+                    && "23502".equals(((java.sql.SQLException) cause).getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void assertCard(Card card, String name, byte[] text) {

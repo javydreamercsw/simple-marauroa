@@ -54,7 +54,7 @@ public final class PackagedCardPersistenceSmoke {
             ClassLoader previous = Thread.currentThread().getContextClassLoader();
             try {
                 Thread.currentThread().setContextClassLoader(loader);
-                runSmoke(loader, scratch);
+                runSmoke(loader, scratch, cardJar);
             } finally {
                 Thread.currentThread().setContextClassLoader(previous);
             }
@@ -64,13 +64,29 @@ public final class PackagedCardPersistenceSmoke {
         System.out.println("Packaged Jakarta persistence smoke passed for " + cardJar);
     }
 
-    private static void runSmoke(ClassLoader loader, Path scratch) throws Exception {
-        URL descriptor = loader.getResource("META-INF/persistence.xml");
-        if (descriptor == null) {
-            throw new AssertionError("Packaged META-INF/persistence.xml was not found");
+    private static void runSmoke(ClassLoader loader, Path scratch, Path cardJar) throws Exception {
+        List<URL> descriptors = new ArrayList<>();
+        java.util.Enumeration<URL> discovered = loader.getResources("META-INF/persistence.xml");
+        while (discovered.hasMoreElements()) {
+            descriptors.add(discovered.nextElement());
         }
+        if (descriptors.size() != 1) {
+            throw new AssertionError("Expected exactly one packaged persistence descriptor, got "
+                    + descriptors);
+        }
+        URL descriptor = descriptors.get(0);
         if (!"jar".equals(descriptor.getProtocol())) {
             throw new AssertionError("Expected jar descriptor URL, got " + descriptor);
+        }
+        java.net.JarURLConnection jarConnection = (java.net.JarURLConnection) descriptor.openConnection();
+        jarConnection.setUseCaches(false);
+        try (java.util.jar.JarFile ignored = jarConnection.getJarFile()) {
+            Path descriptorJar = Paths.get(jarConnection.getJarFileURL().toURI())
+                    .toAbsolutePath().normalize();
+            if (!cardJar.equals(descriptorJar)) {
+                throw new AssertionError("Descriptor must come from the provided card JAR "
+                        + cardJar + ", not " + descriptorJar);
+            }
         }
 
         Class<?> persistence = loader.loadClass("jakarta.persistence.Persistence");

@@ -160,10 +160,15 @@ public final class CardDatabaseTestSupport {
     /** Semantic schema shape, excluding H2-generated constraint and catalog names. */
     static Map<String, List<ColumnSnapshot>> schemaSnapshot(Connection connection)
             throws SQLException {
+        return schemaSnapshot(connection, MAPPED_TABLES);
+    }
+
+    private static Map<String, List<ColumnSnapshot>> schemaSnapshot(Connection connection,
+            List<String> tables) throws SQLException {
         DatabaseMetaData metadata = connection.getMetaData();
         Map<String, List<ColumnSnapshot>> snapshots = new LinkedHashMap<>();
         Map<String, ColumnSnapshotBuilder> columns = new LinkedHashMap<>();
-        for (String table : MAPPED_TABLES) {
+        for (String table : tables) {
             List<ColumnSnapshotBuilder> tableColumns = new ArrayList<>();
             try (ResultSet result = metadata.getColumns(null, "PUBLIC", table.toUpperCase(Locale.ROOT), null)) {
                 while (result.next()) {
@@ -193,7 +198,7 @@ public final class CardDatabaseTestSupport {
                 snapshot.set(column.order - 1, column.snapshot());
             }
         }
-        for (String table : MAPPED_TABLES) {
+        for (String table : tables) {
             try (ResultSet keys = metadata.getImportedKeys(null, "PUBLIC", table.toUpperCase(Locale.ROOT))) {
                 while (keys.next()) {
                     String columnName = keys.getString("FKCOLUMN_NAME").toLowerCase(Locale.ROOT);
@@ -213,9 +218,10 @@ public final class CardDatabaseTestSupport {
     /** Stable row values ordered by each table's actual primary key. */
     static Map<String, List<List<String>>> dataSnapshot(Connection connection)
             throws SQLException {
+        List<String> tables = publicTableNames(connection.getMetaData());
         Map<String, List<List<String>>> snapshot = new LinkedHashMap<>();
         DatabaseMetaData metadata = connection.getMetaData();
-        for (String table : MAPPED_TABLES) {
+        for (String table : tables) {
             String upperTable = table.toUpperCase(Locale.ROOT);
             List<String> primaryKeys = new ArrayList<>();
             try (ResultSet keys = metadata.getPrimaryKeys(null, "PUBLIC", upperTable)) {
@@ -258,6 +264,52 @@ public final class CardDatabaseTestSupport {
             snapshot.put(table, rows);
         }
         return snapshot;
+    }
+
+    /** Complete PUBLIC schema, including secondary index/uniqueness semantics. */
+    static List<String> completeSchemaSignature(Connection connection) throws SQLException {
+        List<String> tables = publicTableNames(connection.getMetaData());
+        List<String> signature = new ArrayList<>(schemaSignature(schemaSnapshot(connection, tables)));
+        signature.addAll(indexSignature(connection, tables));
+        return signature;
+    }
+
+    private static List<String> publicTableNames(DatabaseMetaData metadata) throws SQLException {
+        List<String> tables = new ArrayList<>();
+        try (ResultSet result = metadata.getTables(null, "PUBLIC", null, null)) {
+            while (result.next()) {
+                String type = result.getString("TABLE_TYPE");
+                if ("BASE TABLE".equals(type) || "TABLE".equals(type)) {
+                    tables.add(result.getString("TABLE_NAME").toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        java.util.Collections.sort(tables);
+        return tables;
+    }
+
+    private static List<String> indexSignature(Connection connection, List<String> tables)
+            throws SQLException {
+        DatabaseMetaData metadata = connection.getMetaData();
+        List<String> indexes = new ArrayList<>();
+        for (String table : tables) {
+            try (ResultSet result = metadata.getIndexInfo(null, "PUBLIC",
+                    table.toUpperCase(Locale.ROOT), false, false)) {
+                while (result.next()) {
+                    String column = result.getString("COLUMN_NAME");
+                    if (column == null) {
+                        continue;
+                    }
+                    indexes.add("INDEX:" + table + ":" + column.toLowerCase(Locale.ROOT)
+                            + ":nonUnique=" + result.getBoolean("NON_UNIQUE")
+                            + ":position=" + result.getShort("ORDINAL_POSITION")
+                            + ":order=" + result.getString("ASC_OR_DESC")
+                            + ":type=" + result.getShort("TYPE"));
+                }
+            }
+        }
+        java.util.Collections.sort(indexes);
+        return indexes;
     }
 
     static List<String> schemaSignature(Map<String, List<ColumnSnapshot>> snapshot) {
