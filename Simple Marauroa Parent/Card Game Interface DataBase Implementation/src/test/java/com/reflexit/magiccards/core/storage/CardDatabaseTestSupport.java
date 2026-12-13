@@ -27,11 +27,16 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Blob;
+import java.sql.Clob;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -91,6 +96,10 @@ public final class CardDatabaseTestSupport {
                         StandardCharsets.UTF_8)) {
             RunScript.execute(connection, script);
         }
+    }
+
+    static Connection connectTest(Path databaseDirectory) throws IOException, SQLException {
+        return java.sql.DriverManager.getConnection(databaseUrl(databaseDirectory), USER, "tester");
     }
 
     static Connection connect(Path databaseDirectory) throws IOException, SQLException {
@@ -199,6 +208,99 @@ public final class CardDatabaseTestSupport {
             }
         }
         return snapshots;
+    }
+
+    /** Stable row values ordered by each table's actual primary key. */
+    static Map<String, List<List<String>>> dataSnapshot(Connection connection)
+            throws SQLException {
+        Map<String, List<List<String>>> snapshot = new LinkedHashMap<>();
+        DatabaseMetaData metadata = connection.getMetaData();
+        for (String table : MAPPED_TABLES) {
+            String upperTable = table.toUpperCase(Locale.ROOT);
+            List<String> primaryKeys = new ArrayList<>();
+            try (ResultSet keys = metadata.getPrimaryKeys(null, "PUBLIC", upperTable)) {
+                String[] orderedKeys = new String[64];
+                while (keys.next()) {
+                    int sequence = keys.getShort("KEY_SEQ");
+                    if (sequence >= orderedKeys.length) {
+                        orderedKeys = java.util.Arrays.copyOf(orderedKeys, sequence + 1);
+                    }
+                    orderedKeys[sequence - 1] = keys.getString("COLUMN_NAME");
+                }
+                for (String key : orderedKeys) {
+                    if (key != null) {
+                        primaryKeys.add(key);
+                    }
+                }
+            }
+            StringBuilder sql = new StringBuilder("SELECT * FROM \"").append(upperTable).append('"');
+            if (!primaryKeys.isEmpty()) {
+                sql.append(" ORDER BY ");
+                for (int index = 0; index < primaryKeys.size(); index++) {
+                    if (index > 0) {
+                        sql.append(", ");
+                    }
+                    sql.append('"').append(primaryKeys.get(index)).append('"');
+                }
+            }
+            List<List<String>> rows = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(sql.toString());
+                    ResultSet result = statement.executeQuery()) {
+                int columnCount = result.getMetaData().getColumnCount();
+                while (result.next()) {
+                    List<String> row = new ArrayList<>();
+                    for (int index = 1; index <= columnCount; index++) {
+                        row.add(canonicalValue(result.getObject(index)));
+                    }
+                    rows.add(row);
+                }
+            }
+            snapshot.put(table, rows);
+        }
+        return snapshot;
+    }
+
+    static List<String> schemaSignature(Map<String, List<ColumnSnapshot>> snapshot) {
+        List<String> signature = new ArrayList<>();
+        for (Map.Entry<String, List<ColumnSnapshot>> table : snapshot.entrySet()) {
+            for (ColumnSnapshot column : table.getValue()) {
+                signature.add(table.getKey() + "." + column.name() + ":"
+                        + column.jdbcType() + ":" + column.nullable() + ":" + column.size()
+                        + ":" + column.keyType() + ":" + column.referencedTable()
+                        + "." + column.referencedColumn());
+            }
+        }
+        return signature;
+    }
+
+    private static String canonicalValue(Object value) throws SQLException {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof byte[]) {
+            return "bytes:" + Base64.getEncoder().encodeToString((byte[]) value);
+        }
+        if (value instanceof Blob) {
+            Blob blob = (Blob) value;
+            try {
+                return "bytes:" + Base64.getEncoder().encodeToString(
+                        blob.getBytes(1L, (int) blob.length()));
+            } finally {
+                blob.free();
+            }
+        }
+        if (value instanceof Clob) {
+            Clob clob = (Clob) value;
+            try {
+                return "text:" + clob.getSubString(1L, (int) clob.length());
+            } finally {
+                clob.free();
+            }
+        }
+        if (value instanceof Timestamp) {
+            return "timestamp:" + ((Timestamp) value).toLocalDateTime().toString();
+        }
+        return value.getClass().getName() + ":" + value.toString();
     }
 
     private static String key(String table, String column) {
