@@ -40,6 +40,13 @@ The application has **27 production Java files** using `javax.persistence`,
 - Card Game Interface DataBase Implementation:
   `src/main/resources/META-INF/persistence.xml`.
 
+Planning inspection of the POMs established that `Marauroa-Simple-Server` does
+not depend on the card database implementation, and Card Game Extension depends
+on the server rather than the reverse. The Simple OneJar therefore has no
+checked-in card persistence unit to bootstrap. The actual packaged card-JPA
+consumer is the separate card database library artifact; no new dependency will
+be added to Simple-Server merely to create a packaging test target.
+
 No direct JPA/EclipseLink use was found in Simple-Client, the other extensions,
 or nested Marauroa. The existing complete baseline is **222 Java tests, zero
 failures, zero errors, one skipped**, plus **five passing JavaScript tests**.
@@ -109,6 +116,9 @@ rather than switching versions first and hoping existing tests expose problems.
 - No new default `SimplePU` descriptor or new default JPA selection. The
   checked-in card descriptor does not establish compatibility for arbitrary
   externally supplied Simple PU configurations.
+- No new Card Game Interface DataBase Implementation dependency in
+  Simple-Server or new bundled card-JPA deployment solely for verification.
+  Preserve the existing Simple OneJar dependency composition and entry point.
 - No changes to production database files, local `server.ini`, the nested
   Marauroa Gitlink, security work, or unrelated dependencies.
 - No automatic Maven dependency-update goal execution.
@@ -247,19 +257,29 @@ tests and inspect failures at their actual component/provider boundary before
 proposing any further fix.
 
 Repository searches must confirm no unconverted `javax.persistence` usage in
-the affected production stack. Inspect the built card module's provider service
-and persistence descriptor; dependency reports must show the intended API and
-provider versions.
+the affected production stack. Inspect the built card module's persistence
+descriptor and the resolved EclipseLink provider JAR's service entry;
+dependency reports must show the intended API and provider versions.
 
 ### D. Package and full-suite verification
 
-Exercise the produced Simple OneJar artifact's actual JPA resources/provider
-discovery in an isolated working directory with the card Test PU, using existing
-public PU-selection/bootstrap APIs and test-only scaffolding. Do not add a new
-production CLI/configuration option merely to make testing convenient. If
-packaged resource handling requires a production compatibility fix, diagnose it
-separately and keep it narrowly scoped and test-proven; do not replace the
-packaging/classloading architecture as part of the namespace sweep.
+Build the actual Card Game Interface DataBase Implementation JAR and exercise
+its packaged `persistence.xml` and entity metadata with the resolved real
+EclipseLink 5 provider in an isolated working directory with the card Test PU.
+Use existing public `jakarta.persistence.Persistence` bootstrap APIs and
+JDK/test-only classloader scaffolding; do not add production CLI/configuration
+options merely to make testing convenient. If resource handling requires a
+production compatibility fix, diagnose it separately and keep it narrowly
+scoped and test-proven; do not replace the packaging/classloading architecture
+as part of the namespace sweep.
+
+Build the unchanged Simple OneJar and verify its dependency composition has
+not gained the card database implementation. Its no-PU JDBC behavior is covered
+by the existing server/system regression suite. Do **not** claim that this
+package runs the card Test PU or proves arbitrary external Simple PU/provider
+configurations: neither is present in the current dependency graph. The parent
+reactor includes `../marauroa`, so one clean serial parent invocation includes
+the nested Java and JavaScript suites; no second competing reactor is needed.
 
 Run the complete parent reactor **serially**, cleanly, on the documented
 Java 21/Maven environment after all focused checks pass. Do not run concurrent
