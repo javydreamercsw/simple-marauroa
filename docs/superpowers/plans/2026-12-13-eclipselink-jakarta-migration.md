@@ -198,13 +198,26 @@ isolated H2 file. No test runs against the checked-in main URL.
 mvn --batch-mode --file "Simple Marauroa Parent/pom.xml" \
   -pl "Card Game Interface DataBase Implementation" -am clean test \
   -Dtest=CardDatabaseMigrationTest,LegacyCardFixtureTest \
+  -Dmaven.compiler.release=11 \
   -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
-Expected: PASS on 2.7.7. This is a characterization baseline for behavior already
-preserved by the old provider, not artificial new-feature failure. If an
-existing bug is exposed, report its pre-existing baseline cause; do not disguise
-it as an EclipseLink 5 regression or silently rewrite the expectation.
+Expected: PASS on 2.7.7 for the historical behavior comparison. The JVM remains
+Java 21, but the same unchanged source is temporarily compiled as Java 11
+bytecode because actual legacy persistence revealed that EclipseLink 2.7.7's
+metadata reader rejects class-file major 65; temporary release 17 also failed.
+Do not claim ordinary Java 21 bytecode was a working old-provider CRUD baseline.
+The provider workaround and H2 `NON_KEYWORDS=VALUE` setting are material
+provenance, not changes to production classes/POM/configuration.
+
+After this historical comparison, restore a clean ordinary Java 21 test-compile
+state (without `-Dmaven.compiler.release=11`) before the provider-only RED. Its
+Javax provider-discovery failure must remain distinct from the old provider's
+already-documented class-format incompatibility. The later migrated GREEN must
+be on ordinary Java 21 classfiles, not on a temporary compatible-bytecode flag.
+Keep comparison-test syntax Java 11-compatible so both runs are possible. If
+another existing bug is exposed, report its pre-existing baseline cause; do not
+disguise it as an EclipseLink 5 regression or silently rewrite the expectation.
 
 - [ ] **Step 3: Write the artifact-level Jakarta smoke test before production migration**
 
@@ -237,7 +250,7 @@ exception and command before changing application dependencies.
 - [ ] **Step 5: Verify the actual provider RED and restore the trial**
 
 Temporarily change **only** the two EclipseLink versions to **5.0.2**, retaining
-all Javax APIs/XML/source. Rerun the focused clean command.
+all Javax APIs/XML/source. Rerun the focused clean command with ordinary Java 21 bytecode and no compatible-bytecode override.
 
 Expected: FAIL at `Persistence.createEntityManagerFactory` with
 `No Persistence provider for EntityManager named Card_Game_Interface_TestPU`
