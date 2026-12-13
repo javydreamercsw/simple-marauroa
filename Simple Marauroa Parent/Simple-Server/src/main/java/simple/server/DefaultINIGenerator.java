@@ -63,9 +63,8 @@ public class DefaultINIGenerator implements INIGenerator {
                 H2DatabaseAdapter.class.getCanonicalName());
         defaults.put("tcp_port", "32180");
         defaults.put("jdbc_url",
-                "jdbc:h2:file:./data/simple_server;CREATE=TRUE;AUTO_SERVER=TRUE;"
-                + "LOCK_TIMEOUT=10000;MVCC=true;DB_CLOSE_ON_EXIT=FALSE;"
-                + "MVCC=true;LOCK_MODE=1");
+                "jdbc:h2:file:./data/simple_server;AUTO_SERVER=TRUE;"
+                + "LOCK_TIMEOUT=10000");
         defaults.put("jdbc_class", Driver.class.getCanonicalName());
         defaults.put("turn_length", "" + 50);
         defaults.put("system_account_name", "system");
@@ -236,7 +235,7 @@ public class DefaultINIGenerator implements INIGenerator {
         } else {
             out.println("database_adapter=" + H2DatabaseAdapter.class.getCanonicalName());
             out.println("jdbc_url=jdbc:h2:~/simple/database/h2db;"
-                    + "AUTO_RECONNECT=TRUE;DB_CLOSE_ON_EXIT=FALSE;AUTO_SERVER=TRUE");
+                    + "AUTO_SERVER=TRUE");
             out.println("jdbc_class=org.h2.Driver");
         }
         out.println();

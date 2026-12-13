@@ -2,15 +2,37 @@ package com.reflexit.magiccards.core.model;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Iterator;
 
 /**
  * Comparator for Cards.
  *
  * @author Javier A. Ortiz Bultrón <javier.ortiz.78@gmail.com>
  */
-@SuppressWarnings("serial")
-public abstract class AbstractSortOrder extends ArrayList<ICardComparator>
-        implements Comparator {
+public abstract class AbstractSortOrder implements Comparator, Iterable<ICardComparator> {
+
+    private final ArrayList<ICardComparator> comparators = new ArrayList<>();
+
+    public boolean add(ICardComparator comparator) {
+        return comparators.add(comparator);
+    }
+
+    public ICardComparator get(int index) {
+        return comparators.get(index);
+    }
+
+    public int size() {
+        return comparators.size();
+    }
+
+    public boolean isEmpty() {
+        return comparators.isEmpty();
+    }
+
+    @Override
+    public Iterator<ICardComparator> iterator() {
+        return comparators.iterator();
+    }
 
     @Override
     @SuppressWarnings("unchecked")
@@ -40,6 +62,11 @@ public abstract class AbstractSortOrder extends ArrayList<ICardComparator>
         }
         return dir * (System.identityHashCode(o1)
                 - System.identityHashCode(o2));
+    }
+
+    @Override
+    public Comparator reversed() {
+        return Comparator.super.reversed();
     }
 
     /**
