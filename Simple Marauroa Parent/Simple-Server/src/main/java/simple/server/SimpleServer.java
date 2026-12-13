@@ -135,12 +135,27 @@ public class SimpleServer
       {
         LOG.log(Level.SEVERE, null, ex);
       }
+      startWebSocketServer();
       startCLI();
     }
     else
     {
       LOG.severe("Initialization failed!");
       System.exit(-1);
+    }
+  }
+
+  private static void startWebSocketServer()
+  {
+    try
+    {
+      Class.forName("marauroa.server.net.web.WebSocketServer")
+              .getMethod("startWebSocketServer").invoke(null);
+    }
+    catch (ReflectiveOperationException ex)
+    {
+      LOG.log(Level.WARNING, "Unable to start configured WebSocket support",
+              ex.getCause() == null ? ex : ex.getCause());
     }
   }
 

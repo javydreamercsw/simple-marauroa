@@ -28,5 +28,13 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: marauroa/package-lock.json
+      - name: Install bundled local Maven dependencies
+        run: mvn --batch-mode --file marauroa/pom.xml org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file@install-bundled-log4j org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file@install-bundled-jnlp
       - name: Run Maven tests
         run: mvn --batch-mode --file "Simple Marauroa Parent/pom.xml" test
