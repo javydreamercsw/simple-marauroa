@@ -26,6 +26,18 @@ public class SteamExtensionTest {
     }
 
     @Test
+    public void testIsCloudAvailableReturnsFalseWhenNotInitialized() {
+        SteamCloudManager cloud = new SteamCloudManager();
+        assertFalse("Cloud must be unavailable before SteamExtension.init()", cloud.isCloudAvailable());
+    }
+
+    @Test(expected = SteamException.class)
+    public void testUnlockThrowsWhenNotInitialized() throws SteamException {
+        SteamAchievementManager achievements = new SteamAchievementManager();
+        achievements.unlock("TEST_ACHIEVEMENT");
+    }
+
+    @Test
     public void testInitThrowsWhenSteamNotRunning() throws Exception {
         Assume.assumeTrue("Skipped: requires live Steam client",
                 System.getProperty("steam.test.enabled") != null);
