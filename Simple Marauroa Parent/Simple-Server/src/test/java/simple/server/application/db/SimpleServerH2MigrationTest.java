@@ -217,6 +217,22 @@ public class SimpleServerH2MigrationTest {
                         Integer.parseInt(manifest.getProperty("zone.protocolVersion")), actualPv);
             }
 
+            // Verify zone deserialization: loadRPZone must populate objects correctly
+            MarauroaRPZone loadedZone = new MarauroaRPZone("legacy-root-zone");
+            zoneDAO.loadRPZone(tx1, loadedZone);
+            assertTrue("Loaded zone must contain at least 1 object",
+                    loadedZone.size() >= 1);
+            boolean foundExpectedType = false;
+            for (RPObject obj : loadedZone) {
+                if ("legacy-root-object".equals(obj.get("type"))) {
+                    foundExpectedType = true;
+                    break;
+                }
+            }
+            assertTrue("At least one object in legacy-root-zone must have type 'legacy-root-object' "
+                    + "(from capture.properties fixture.rpobject.type)",
+                    foundExpectedType);
+
             // Verify game event: source, type, parameter, and deterministic timestamp
             Map<String, Object> eventParams = new HashMap<>();
             eventParams.put("source", "legacy-root-player");
