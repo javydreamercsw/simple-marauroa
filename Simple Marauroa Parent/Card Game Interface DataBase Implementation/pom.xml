@@ -19,6 +19,13 @@
             <version>${unit.test.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- Test-only: provides H2LegacyMigration for the migration child-JVM tests -->
+        <dependency>
+            <groupId>net.sourceforge.javydreamercsw</groupId>
+            <artifactId>Marauroa</artifactId>
+            <version>${marauroa.version}</version>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
@@ -137,6 +144,46 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <h2.driver.old>${project.build.directory}/h2-drivers/h2-2.2.220.jar</h2.driver.old>
+                        <h2.driver.new>${project.build.directory}/h2-drivers/h2-2.5.252.jar</h2.driver.new>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.0.2</version>
+                <executions>
+                    <execution>
+                        <id>stage-h2-test-drivers</id>
+                        <phase>generate-test-sources</phase>
+                        <goals><goal>copy</goal></goals>
+                        <configuration>
+                            <artifactItems>
+                                <artifactItem>
+                                    <groupId>com.h2database</groupId>
+                                    <artifactId>h2</artifactId>
+                                    <version>2.2.220</version>
+                                    <outputDirectory>${project.build.directory}/h2-drivers</outputDirectory>
+                                    <destFileName>h2-2.2.220.jar</destFileName>
+                                </artifactItem>
+                                <artifactItem>
+                                    <groupId>com.h2database</groupId>
+                                    <artifactId>h2</artifactId>
+                                    <version>2.5.252</version>
+                                    <outputDirectory>${project.build.directory}/h2-drivers</outputDirectory>
+                                    <destFileName>h2-2.5.252.jar</destFileName>
+                                </artifactItem>
+                            </artifactItems>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-site-plugin</artifactId>
