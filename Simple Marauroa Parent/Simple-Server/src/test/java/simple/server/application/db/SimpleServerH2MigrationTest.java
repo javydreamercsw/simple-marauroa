@@ -20,13 +20,16 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Timestamp;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
+import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -69,6 +72,25 @@ public class SimpleServerH2MigrationTest {
 
     /** Pool opened against the converted database; closed in {@link #tearDown()}. */
     private TransactionPool pool = null;
+
+    /**
+     * Ensure a minimal server.ini exists in the working directory so that
+     * DAORegister.get() can initialise without reading a live server config.
+     * Uses the same approach as AbstractSystemTest.checkINIFile().
+     */
+    @BeforeClass
+    public static void ensureServerIni() throws IOException {
+        File ini = new File("server.ini");
+        if (!ini.exists()) {
+            ini.deleteOnExit();
+            List<String> lines = Arrays.asList(
+                    "factory_implementation=marauroa.server.game.rp.RPObjectFactory",
+                    "jdbc_url=jdbc\\:h2\\:mem\\:test;DB_CLOSE_DELAY=-1",
+                    "jdbc_class=org.h2.Driver",
+                    "database_adapter=marauroa.server.db.adapter.H2DatabaseAdapter");
+            Files.write(Paths.get(ini.getAbsolutePath()), lines, StandardCharsets.UTF_8);
+        }
+    }
 
     @After
     public void tearDown() {
