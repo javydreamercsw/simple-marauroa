@@ -66,6 +66,60 @@ public final class CardDatabaseTestSupport {
         return "jdbc:h2:file:" + root.resolve("card_manager").toString() + ";NON_KEYWORDS=VALUE";
     }
 
+    /**
+     * Copy the retained capture into a fresh directory. Before parent integration,
+     * the explicit capture directory is required; afterwards the committed resource is used.
+     */
+    static Path copyLegacyDatabase(Path destinationDirectory) throws IOException {
+        if (!Files.isDirectory(destinationDirectory)) {
+            throw new IOException("Missing direct-copy destination: " + destinationDirectory);
+        }
+        try (java.util.stream.Stream<Path> entries = Files.list(destinationDirectory)) {
+            if (entries.findFirst().isPresent()) {
+                throw new IOException("Direct-copy destination must be empty: " + destinationDirectory);
+            }
+        }
+        Path source;
+        String requested = System.getProperty("legacyCardCaptureDirectory");
+        if (requested != null) {
+            source = Path.of(requested).toAbsolutePath().normalize().resolve("card_manager.mv.db");
+        } else {
+            java.net.URL resource = CardDatabaseTestSupport.class.getResource(
+                    "/legacy-card-database/h2-2.2.220/card_manager.mv.db");
+            if (resource == null || !"file".equals(resource.getProtocol())) {
+                throw new IOException("Missing genuine H2 2.2.220 card capture resource");
+            }
+            try {
+                source = Path.of(resource.toURI());
+            } catch (java.net.URISyntaxException exception) {
+                throw new IOException("Invalid card capture resource", exception);
+            }
+        }
+        if (!Files.isRegularFile(source) || Files.size(source) == 0L) {
+            throw new IOException("Genuine non-empty legacy card capture is required: " + source);
+        }
+        Path destination = destinationDirectory.resolve("card_manager.mv.db");
+        Files.copy(source, destination);
+        return destination;
+    }
+
+    static Path legacyCardManifest() throws IOException {
+        String requested = System.getProperty("legacyCardCaptureDirectory");
+        if (requested != null) {
+            return Path.of(requested).toAbsolutePath().normalize().resolve("capture.properties");
+        }
+        java.net.URL resource = CardDatabaseTestSupport.class.getResource(
+                "/legacy-card-database/h2-2.2.220/capture.properties");
+        if (resource == null || !"file".equals(resource.getProtocol())) {
+            throw new IOException("Missing genuine card capture manifest");
+        }
+        try {
+            return Path.of(resource.toURI());
+        } catch (java.net.URISyntaxException exception) {
+            throw new IOException("Invalid card capture manifest", exception);
+        }
+    }
+
     static DataBaseCardStorage<Object> open(Path databaseDirectory, String puName,
             String ddlMode) throws IOException, DBException {
         Map<String, String> overrides = new HashMap<>();

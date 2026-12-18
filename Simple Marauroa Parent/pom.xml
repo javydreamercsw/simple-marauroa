@@ -65,7 +65,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <netbeans.version>RELEASE320</netbeans.version>
     <marauroa.version>3.9.8</marauroa.version>
-    <h2.version>2.2.220</h2.version>
+    <h2.version>2.5.252</h2.version>
     <unit.test.version>4.13.2</unit.test.version>
   </properties>
   <modules>
