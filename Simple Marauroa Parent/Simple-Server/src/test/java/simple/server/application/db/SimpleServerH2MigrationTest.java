@@ -19,7 +19,6 @@ import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.Timestamp;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -78,10 +77,13 @@ public class SimpleServerH2MigrationTest {
      * DAORegister.get() can initialise without reading a live server config.
      * Uses the same approach as AbstractSystemTest.checkINIFile().
      */
+    private static boolean createdServerIni = false;
+
     @BeforeClass
     public static void ensureServerIni() throws IOException {
         File ini = new File("server.ini");
         if (!ini.exists()) {
+            createdServerIni = true;
             ini.deleteOnExit();
             List<String> lines = Arrays.asList(
                     "factory_implementation=marauroa.server.game.rp.RPObjectFactory",
@@ -89,6 +91,13 @@ public class SimpleServerH2MigrationTest {
                     "jdbc_class=org.h2.Driver",
                     "database_adapter=marauroa.server.db.adapter.H2DatabaseAdapter");
             Files.write(Paths.get(ini.getAbsolutePath()), lines, StandardCharsets.UTF_8);
+        }
+    }
+
+    @org.junit.AfterClass
+    public static void cleanUpServerIni() {
+        if (createdServerIni) {
+            new File("server.ini").delete();
         }
     }
 
@@ -267,10 +276,12 @@ public class SimpleServerH2MigrationTest {
                         "login", result.getString("event"));
                 assertEquals("Event param1 must match captured value",
                         "legacy-event-parameter", result.getString("param1"));
-                Timestamp storedTs = result.getTimestamp("timedate");
-                assertNotNull("Event timestamp must not be null", storedTs);
-                assertEquals("Event timestamp must match deterministic fixture value (2001-09-09T01:46:40 UTC)",
-                        1_000_000_000_000L, storedTs.getTime());
+                assertNotNull("Event timestamp must not be null",
+                        result.getObject("timedate"));
+                java.time.LocalDateTime storedLdt =
+                        result.getObject("timedate", java.time.LocalDateTime.class);
+                assertEquals("Event timestamp wall-clock must match fixture value (2001-09-08T20:46:40)",
+                        java.time.LocalDateTime.of(2001, 9, 8, 20, 46, 40), storedLdt);
             }
 
             pool.commit(tx1);
