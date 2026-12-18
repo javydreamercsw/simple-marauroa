@@ -95,9 +95,30 @@ public class SimpleServerH2MigrationTest {
     }
 
     @org.junit.AfterClass
-    public static void cleanUpServerIni() {
+    public static void cleanUpAfterClass() {
         if (createdServerIni) {
-            new File("server.ini").delete();
+            boolean deleted = new File("server.ini").delete();
+            if (!deleted) {
+                throw new AssertionError("cleanUpAfterClass: failed to delete owned server.ini — subsequent tests may read stale minimal config");
+            }
+        }
+        // Reset Configuration singleton so subsequent tests re-read server.ini
+        try {
+            java.lang.reflect.Field confField =
+                    marauroa.common.Configuration.class.getDeclaredField("configuration");
+            confField.setAccessible(true);
+            confField.set(null, null);
+        } catch (Exception e) {
+            throw new AssertionError("cleanUpAfterClass: failed to reset Configuration singleton — subsequent tests may NPE on system_password", e);
+        }
+        // Reset DAORegister so it re-registers with the fresh Configuration
+        try {
+            java.lang.reflect.Field daoField =
+                    marauroa.server.game.db.DAORegister.class.getDeclaredField("instance");
+            daoField.setAccessible(true);
+            daoField.set(null, null);
+        } catch (Exception e) {
+            throw new AssertionError("cleanUpAfterClass: failed to reset DAORegister singleton — subsequent tests may NPE on system_password", e);
         }
     }
 
