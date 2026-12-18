@@ -189,10 +189,13 @@ public class CardH2MigrationTest {
             assertArrayEquals("Card LOB bytes must exactly match the captured fixture value",
                     LEGACY_LOB, legacyCard.getText());
 
-            // Generator: card_id row for 'card' must have last_id=1 before extension
-            int generatorBefore = generator(convertedDir);
+            // Generator: card_id rows must reflect the seeded fixture before extension
+            int generatorBefore = generatorForTable(convertedDir, "card");
             assertEquals("Generator must be 1 (single seeded card) before extension",
                     1, generatorBefore);
+            int cardTypeGeneratorBefore = generatorForTable(convertedDir, "card_type");
+            assertEquals("card_type generator must be 1 (single seeded card_type) before extension",
+                    1, cardTypeGeneratorBefore);
 
             assertEquals("Card count must be 1 before extension",
                     1, count(convertedDir, "SELECT count(*) FROM card"));
@@ -211,10 +214,12 @@ public class CardH2MigrationTest {
             assertFalse("Appended card PK must differ from legacy card PK",
                     legacyCard.getCardPK().equals(addedCard.getCardPK()));
 
-            // Generator must have advanced from 1 to 2
-            int generatorAfter = generator(convertedDir);
+            // card generator must have advanced from 1 to 2; card_type must be unchanged
+            int generatorAfter = generatorForTable(convertedDir, "card");
             assertEquals("Generator must advance by 1 after a single card insert",
                     generatorBefore + 1, generatorAfter);
+            assertEquals("card_type generator must be unchanged after card insert (no card_type inserted)",
+                    cardTypeGeneratorBefore, generatorForTable(convertedDir, "card_type"));
 
             assertEquals("Card count must be 2 after extension",
                     2, count(convertedDir, "SELECT count(*) FROM card"));
@@ -262,7 +267,9 @@ public class CardH2MigrationTest {
 
             // Generator value must also survive reopen
             assertEquals("Generator must still be 2 after reopen",
-                    2, generator(convertedDir));
+                    2, generatorForTable(convertedDir, "card"));
+            assertEquals("card_type generator must still be 1 after reopen",
+                    1, generatorForTable(convertedDir, "card_type"));
         } finally {
             storage2.close();
         }
@@ -280,13 +287,15 @@ public class CardH2MigrationTest {
         return key;
     }
 
-    private static int generator(Path directory) throws Exception {
+    private static int generatorForTable(Path directory, String tablename) throws Exception {
         try (Connection conn = CardDatabaseTestSupport.connect(directory);
                 PreparedStatement ps = conn.prepareStatement(
-                        "SELECT last_id FROM card_id WHERE tablename='card'");
-                ResultSet rs = ps.executeQuery()) {
-            assertTrue("card generator row must exist", rs.next());
-            return ((Number) rs.getObject(1)).intValue();
+                        "SELECT last_id FROM card_id WHERE tablename=?")) {
+            ps.setString(1, tablename);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(tablename + " generator row must exist in card_id", rs.next());
+                return ((Number) rs.getObject(1)).intValue();
+            }
         }
     }
 
@@ -392,8 +401,11 @@ public class CardH2MigrationTest {
             process.destroyForcibly();
             throw new IOException("H2 migration child JVM timed out after 120 seconds");
         }
-        t1.join(5000);
-        t2.join(5000);
+        boolean t1Done = false, t2Done = false;
+        try { t1.join(5000); t1Done = !t1.isAlive(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        try { t2.join(5000); t2Done = !t2.isAlive(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        if (!t1Done) System.err.println("WARNING: stdout reader did not finish in 5s");
+        if (!t2Done) System.err.println("WARNING: stderr reader did not finish in 5s");
 
         return new Result(
                 process.exitValue(),

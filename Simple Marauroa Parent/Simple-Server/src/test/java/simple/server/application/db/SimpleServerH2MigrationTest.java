@@ -412,8 +412,11 @@ public class SimpleServerH2MigrationTest {
             process.destroyForcibly();
             throw new IOException("H2 migration child JVM timed out after 120 seconds");
         }
-        t1.join(5000);
-        t2.join(5000);
+        boolean t1Done = false, t2Done = false;
+        try { t1.join(5000); t1Done = !t1.isAlive(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        try { t2.join(5000); t2Done = !t2.isAlive(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        if (!t1Done) System.err.println("WARNING: stdout reader did not finish in 5s");
+        if (!t2Done) System.err.println("WARNING: stderr reader did not finish in 5s");
 
         return new Result(
                 process.exitValue(),
