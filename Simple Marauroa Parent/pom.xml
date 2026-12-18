@@ -82,6 +82,7 @@
     <module>D20-Extension</module>
     <module>AdminExtension</module>
     <module>BuddyExtension</module>
+    <module>Steam-Extension</module>
     <module>../marauroa</module>
   </modules>
   <build>
