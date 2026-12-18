@@ -37,7 +37,9 @@ public class SteamCloudManager implements SteamRemoteStorageCallback {
     public void syncToCloud(Path localDbFile) throws SteamException, IOException {
         requireInitialized();
         byte[] data = Files.readAllBytes(localDbFile);
-        ByteBuffer buffer = ByteBuffer.wrap(data);
+        ByteBuffer buffer = ByteBuffer.allocateDirect(data.length);
+        buffer.put(data);
+        buffer.rewind();
         String cloudName = getCloudFileName(localDbFile);
         try {
             if (!remoteStorage.fileWrite(cloudName, buffer)) {

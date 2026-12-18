@@ -25,6 +25,12 @@ public class SteamExtensionTest {
         assertNotNull(ext.getAchievementManager());
     }
 
+    @Test(expected = SteamException.class)
+    public void testSyncToCloudThrowsWhenNotInitialized() throws Exception {
+        SteamCloudManager cloud = new SteamCloudManager();
+        cloud.syncToCloud(java.nio.file.Paths.get("nonexistent.mv.db"));
+    }
+
     @Test
     public void testIsCloudAvailableReturnsFalseWhenNotInitialized() {
         SteamCloudManager cloud = new SteamCloudManager();
