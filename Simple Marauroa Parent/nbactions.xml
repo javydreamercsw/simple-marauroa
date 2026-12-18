@@ -3,12 +3,14 @@
     <action>
         <actionName>CUSTOM-OSS Deploy</actionName>
         <displayName>OSS Deploy</displayName>
+        <preAction>build-with-dependencies</preAction>
         <goals>
             <goal>clean</goal>
-            <goal>deploy</goal>
+            <goal>install</goal>
+            <goal>deploy:deploy</goal>
         </goals>
         <activatedProfiles>
-            <activatedProfile>netbeans-release-sign-artifacts</activatedProfile>
+            <activatedProfile>release</activatedProfile>
         </activatedProfiles>
     </action>
     <action>
@@ -22,7 +24,7 @@
             <pushChanges>false</pushChanges>
         </properties>
         <activatedProfiles>
-            <activatedProfile>netbeans-release-sign-artifacts</activatedProfile>
+            <activatedProfile>release</activatedProfile>
         </activatedProfiles>
     </action>
     <action>
@@ -35,7 +37,7 @@
             <pushChanges>false</pushChanges>
         </properties>
         <activatedProfiles>
-            <activatedProfile>netbeans-release-sign-artifacts</activatedProfile>
+            <activatedProfile>release</activatedProfile>
         </activatedProfiles>
     </action>
     <action>
@@ -45,7 +47,22 @@
             <goal>release:perform</goal>
         </goals>
         <activatedProfiles>
-            <activatedProfile>netbeans-release-sign-artifacts</activatedProfile>
+            <activatedProfile>release</activatedProfile>
         </activatedProfiles>
     </action>
+    <action>
+        <actionName>CUSTOM-Create Site</actionName>
+        <displayName>Create Site</displayName>
+        <goals>
+            <goal>clean</goal>
+            <goal>site:site</goal>
+        </goals>
+    </action>
+    <action>
+            <actionName>CUSTOM-Stage Site</actionName>
+            <displayName>Stage Site</displayName>
+            <goals>
+                <goal>site:stage</goal>
+            </goals>
+        </action>
 </actions>

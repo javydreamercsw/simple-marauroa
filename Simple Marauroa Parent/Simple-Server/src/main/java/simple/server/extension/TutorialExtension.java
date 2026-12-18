@@ -13,7 +13,7 @@ import simple.common.game.ClientObjectInterface;
 @ServiceProvider(service = MarauroaServerExtension.class)
 public class TutorialExtension extends SimpleServerExtension {
 
-    private static final String TUTORIAL = "!tutorial";
+    public static final String TUTORIAL = "!tutorial";
 
     @Override
     public String getName() {
@@ -26,7 +26,8 @@ public class TutorialExtension extends SimpleServerExtension {
     }
 
     @Override
-    public void clientObjectUpdate(ClientObjectInterface client) throws SimpleException {
+    public void clientObjectUpdate(ClientObjectInterface client)
+            throws SimpleException {
         if (!((SlotOwner) client).hasSlot(TUTORIAL)) {
             ((SlotOwner) client).addSlot(TUTORIAL);
         }

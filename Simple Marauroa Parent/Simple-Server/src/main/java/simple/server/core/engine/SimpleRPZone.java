@@ -1,32 +1,27 @@
 package simple.server.core.engine;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.lang.reflect.InvocationTargetException;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Iterator;
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import marauroa.common.CRC;
 import marauroa.common.Configuration;
-import marauroa.common.game.Attributes;
-import marauroa.common.game.IRPZone;
 import marauroa.common.game.Perception;
-import marauroa.common.game.RPEvent;
 import marauroa.common.game.RPObject;
+import marauroa.common.game.RPObjectInvalidException;
 import marauroa.common.net.message.TransferContent;
+import marauroa.server.game.container.PlayerEntry;
+import marauroa.server.game.container.PlayerEntryContainer;
 import marauroa.server.game.rp.MarauroaRPZone;
 import org.openide.util.Lookup;
 import simple.common.NotificationType;
-import simple.common.game.ClientObjectInterface;
 import simple.server.core.entity.Entity;
+import simple.server.core.entity.RPEntity;
 import simple.server.core.entity.RPEntityInterface;
-import simple.server.core.entity.clientobject.ClientObject;
-import simple.server.core.event.DelayedPlayerEventSender;
 import simple.server.core.event.PrivateTextEvent;
-import simple.server.core.event.TurnNotifier;
 import simple.server.core.tool.Tool;
 import simple.server.extension.MarauroaServerExtension;
 
@@ -37,19 +32,72 @@ public class SimpleRPZone extends MarauroaRPZone implements ISimpleRPZone {
      */
     private static final Logger LOG
             = Logger.getLogger(SimpleRPZone.class.getSimpleName());
-    private final List<TransferContent> contents;
-    private final HashMap<String, ClientObjectInterface> players;
-    public final HashMap<String, RPEntityInterface> npcs;
     private String description = "";
     private boolean deleteWhenEmpty = false;
-    private boolean visited = false;
     private String password = "";
+    private List<TransferContent> contents;
 
     public SimpleRPZone(final String name) {
         super(name);
-        contents = new LinkedList<>();
-        players = new HashMap<>();
-        npcs = new HashMap<>();
+    }
+
+    @Override
+    public void add(RPObject object) throws RPObjectInvalidException {
+        synchronized (this) {
+            if (object.getRPClass().subclassOf(RPEntity.DEFAULT_RPCLASS)) {
+                add(new RPEntity(object), null);
+            } else {
+                super.add(object);
+                Lookup.getDefault().lookupAll(MarauroaServerExtension.class)
+                        .stream().map((extension) -> {
+                            LOG.log(Level.FINE, "Processing extension: {0}",
+                                    extension.getClass().getSimpleName());
+                            return extension;
+                        }).forEachOrdered((extension) -> {
+                    extension.onRPObjectAddToZone(object);
+                });
+            }
+        }
+    }
+
+    @Override
+    public void add(RPObject object, RPEntityInterface player) {
+        synchronized (this) {
+            /*
+             * Assign [zone relative] ID info if not already there.
+             */
+            if (!object.has("id")) {
+                assignRPObjectID(object);
+            }
+            if (object instanceof RPEntityInterface) {
+                RPEntityInterface p = (RPEntityInterface) object;
+                LOG.fine("Processing RPEntityInterface");
+                //Let everyone else know
+                Lookup.getDefault().lookup(IRPWorld.class)
+                        .applyPublicEvent(new PrivateTextEvent(
+                                NotificationType.INFORMATION, p.getName()
+                                + " joined " + getName()));
+                super.add(object);
+                p.onAdded(this);
+            } else {
+                super.add(object);
+            }
+            //Request sync previous to any modification
+            Lookup.getDefault().lookup(IRPWorld.class).requestSync(object);
+            if (player != null) {
+                //Notify the player that created it
+                player.sendPrivateText(NotificationType.RESPONSE, object
+                        + " successfully created!");
+            }
+            Lookup.getDefault().lookupAll(MarauroaServerExtension.class)
+                    .stream().map((extension) -> {
+                        LOG.log(Level.FINE, "Processing extension: {0}",
+                                extension.getClass().getSimpleName());
+                        return extension;
+                    }).forEachOrdered((extension) -> {
+                extension.onRPObjectAddToZone(object);
+            });
+        }
     }
 
     //Stuff to do at the end of a turn
@@ -67,11 +115,17 @@ public class SimpleRPZone extends MarauroaRPZone implements ISimpleRPZone {
         TransferContent content = new TransferContent();
         content.name = name;
         content.cacheable = true;
-        LOG.log(Level.FINE, "Layer timestamp: {0}", Integer.toString(content.timestamp));
+        LOG.log(Level.FINE, "Layer timestamp: {0}",
+                Integer.toString(content.timestamp));
         content.data = byteContents;
         content.timestamp = CRC.cmpCRC(content.data);
 
         contents.add(content);
+    }
+
+    @Override
+    public boolean containsPlayer() {
+        return !getPlayers().isEmpty();
     }
 
     @Override
@@ -80,101 +134,65 @@ public class SimpleRPZone extends MarauroaRPZone implements ISimpleRPZone {
     }
 
     @Override
-    public void add(final RPObject object) {
-        add(object, null);
+    public String getDescription() {
+        return description;
     }
 
-    @Override
-    public RPObject remove(final RPObject.ID id) {
-        return remove(objects.get(id));
-    }
-
-    /**
-     * Removes object from zone.
-     *
-     * @param object
-     * @return the removed object
-     */
-    @Override
-    public RPObject remove(final RPObject object) {
-        if (object != null) {
-            Lookup.getDefault().lookupAll(MarauroaServerExtension.class)
-                    .stream().forEach((extension) -> {
-                        extension.onRPObjectRemoveFromZone(object);
-                    });
-
-            if (object instanceof ClientObjectInterface) {
-                ClientObjectInterface player = (ClientObjectInterface) object;
-                players.remove(player.getName());
-                try {
-                    //Make sure that the correct onRemoved method is called
-                    Configuration conf = Configuration.getConfiguration();
-                    Class<?> clientObjectClass = Class.forName(
-                            conf.get("client_object",
-                                    ClientObject.class.getCanonicalName()));
-                    Class[] types = new Class[]{IRPZone.class};
-                    java.lang.reflect.Method localSingleton = clientObjectClass
-                            .getDeclaredMethod("onRemoved", types);
-                    localSingleton.invoke(clientObjectClass.cast(object), this);
-                } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException | NoSuchMethodException | SecurityException | ClassNotFoundException | IOException ex) {
-                    LOG.log(Level.SEVERE, null, ex);
-                }
-                //Let everyone else know
-                applyPublicEvent(new PrivateTextEvent(
-                        NotificationType.INFORMATION, player.getName()
-                        + " left " + getName()));
-            } else if (object instanceof Entity) {
-                ((RPEntityInterface) object).onRemoved(this);
-                npcs.remove(Tool.extractName(object));
-                super.remove(object.getID());
-            }
-            Lookup.getDefault().lookup(IRPWorld.class).deleteIfEmpty(
-                    getID().toString());
-            return super.remove(object.getID());
-        } else {
-            LOG.warning("Trying to remove null RPObject!");
-            return null;
-        }
-    }
-
-    /**
-     * Get the zone name. This is the same as <code>getID().getID()</code>, only
-     * cleaner to use.
-     *
-     * @return The zone name.
-     */
     @Override
     public String getName() {
         return getID().getID();
     }
 
     @Override
-    public String toString() {
-        return "zone " + zoneid;
+    public RPEntityInterface getPlayer(String name) {
+        RPEntityInterface result = null;
+        for (RPEntityInterface o : getPlayers()) {
+            if (o.getName().equals(name)) {
+                result = o;
+                break;
+            }
+        }
+        return result;
     }
 
-    /**
-     * Gets all players in this zone.
-     *
-     * @return A list of all players.
-     */
     @Override
-    public Collection<ClientObjectInterface> getPlayers() {
-        return players.values();
+    public Collection<RPEntityInterface> getPlayers() {
+        List<RPEntityInterface> result = new ArrayList<>();
+        objects.values().stream().filter((o)
+                -> (o instanceof RPEntity)).forEachOrdered((o) -> {
+            result.add((RPEntityInterface) o);
+        });
+        return result;
     }
 
-    /**
-     * Gets all players in this zone.
-     *
-     * @param separator Character to separate the names in the list.
-     * @return A list of all players.
-     */
     @Override
-    public String getPlayersInString(final String separator) {
+    public Collection<RPObject> getNPCS() {
+        List<RPObject> result = new ArrayList<>();
+        objects.values().stream().filter((o)
+                -> !(o instanceof RPEntity)).forEachOrdered((o) -> {
+            result.add(o);
+        });
+        return result;
+    }
+
+    @Override
+    public RPObject getNPC(String name) {
+        RPObject result = null;
+        for (RPObject o : getNPCS()) {
+            if (Tool.extractName((RPObject) o).equals(name)) {
+                result = o;
+                break;
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public String getPlayersInString(String separator) {
         StringBuilder playerList = new StringBuilder();
-        Iterator i = players.values().iterator();
+        Iterator i = objects.values().iterator();
         while (i.hasNext()) {
-            playerList.append(((ClientObjectInterface) i.next()).getName());
+            playerList.append(Tool.extractName((RPObject) i.next()));
             if (i.hasNext()) {
                 playerList.append(separator);
             }
@@ -183,281 +201,22 @@ public class SimpleRPZone extends MarauroaRPZone implements ISimpleRPZone {
     }
 
     @Override
-    public ClientObjectInterface getPlayer(final String name) {
-        return players.get(name);
-    }
-
-    @Override
-    public RPEntityInterface getNPC(String name) {
-        return npcs.get(name);
-    }
-
-    @Override
-    public void add(final RPObject object, final ClientObjectInterface player) {
-        synchronized (this) {
-            /*
-             * Assign [zone relative] ID info if not already there.
-             */
-            if (!object.has("id")) {
-                assignRPObjectID(object);
-            }
-
-            if (object instanceof ClientObjectInterface) {
-                LOG.fine("Processing ClientObjectInterface");
-                try {
-                    //Make sure that the correct onAdded method is called
-                    Configuration conf = Configuration.getConfiguration();
-                    Class<?> clientObjectClass
-                            = Class.forName(conf.get("client_object",
-                                    ClientObject.class.getCanonicalName()));
-                    Class[] types = new Class[]{IRPZone.class};
-                    java.lang.reflect.Method localSingleton
-                            = clientObjectClass.getDeclaredMethod("onAdded",
-                                    types);
-                    localSingleton.invoke(clientObjectClass.cast(object), this);
-                    final ClientObjectInterface p
-                            = ((ClientObjectInterface) object);
-                    if (!players.containsKey(p.getName())) {
-                        players.put(p.getName(), p);
-                        welcome(p);
-                    }
-                    LOG.log(Level.FINE, "Object zone: {0}",
-                            ((Attributes) p).get(Entity.ZONE_ID));
-                    //Let everyone else know
-                    applyPublicEvent(new PrivateTextEvent(
-                            NotificationType.INFORMATION, p.getName()
-                            + " joined " + getName()));
-                } catch (IllegalAccessException | IllegalArgumentException | InvocationTargetException | SecurityException | ClassNotFoundException | IOException ex) {
-                    LOG.log(Level.SEVERE, null, ex);
-                } catch (NoSuchMethodException ex) {
-                    /**
-                     * Method not implemented,fallback
-                     */
-                    ((RPEntityInterface) object).onAdded(this);
-                }
-            } else if (object instanceof RPEntityInterface) {
-                LOG.fine("Processing RPEntityInterface");
-                ((RPEntityInterface) object).onAdded(this);
-                npcs.put(Tool.extractName(object), (RPEntityInterface) object);
-            }
-            //Request sync previous to any modification
-            Lookup.getDefault().lookup(IRPWorld.class).requestSync(object);
-            if (player != null) {
-                //Notify the player that created it
-                player.sendPrivateText(NotificationType.RESPONSE, object
-                        + " successfully created!");
-            }
-            super.add(object);
-            Lookup.getDefault().lookupAll(MarauroaServerExtension.class)
-                    .stream().map((extension) -> {
-                        LOG.log(Level.FINE, "Processing extension: {0}",
-                                extension.getClass().getSimpleName());
-                        return extension;
-                    }).forEach((extension) -> {
-                extension.onRPObjectAddToZone(object);
-            });
-        }
-    }
-
-    @Override
-    public void showZone() {
-        LOG.log(Level.FINE, "Zone {0} contents:", getName());
-        LOG.log(Level.FINE, "Players: {0}", (getPlayers().isEmpty() ? "Empty" : ""));
-        getPlayers().stream().forEach((co) -> {
-            LOG.fine(co.toString());
-        });
-        LOG.log(Level.FINE, "Objects: {0}", (objects.entrySet().isEmpty()
-                ? "Empty" : ""));
-        objects.entrySet().stream().forEach((co) -> {
-            LOG.fine(co.toString());
-        });
-    }
-
-    @Override
-    public Perception getPerception(final RPObject player, final byte type) {
-        Perception p = super.getPerception(player, type);
-        if (LOG.isLoggable(Level.FINE) && p.size() > 0) {
-            showZone();
-        }
-        if (!visited) {
-            LOG.log(Level.FINE, "Modifying perception for: {0}", player);
-            LOG.fine("Before:");
-            LOG.fine(p.toString());
-            visited = true;
-            LOG.fine("Modification Done!");
-            LOG.fine("After:");
-            LOG.fine(p.toString());
-            visited = false;
-        }
-        return p;
-    }
-
-    /**
-     * Send a welcome message to the player which can be configured in
-     * server.ini file as "server_welcome". If the value is an http:// address,
-     * the first line of that address is read and used as the message
-     *
-     * @param player ClientObjectInterface
-     */
-    protected static void welcome(final ClientObjectInterface player) {
-        String msg = "";
-        try {
-            Configuration config = Configuration.getConfiguration();
-            if (config.has("server_welcome")) {
-                msg = config.get("server_welcome");
-                if (msg.startsWith("http://")) {
-                    URL url = new URL(msg);
-                    HttpURLConnection.setFollowRedirects(false);
-                    HttpURLConnection connection
-                            = (HttpURLConnection) url.openConnection();
-                    try (BufferedReader br = new BufferedReader(
-                            new InputStreamReader(connection.getInputStream()))) {
-                        msg = br.readLine();
-                    }
-                    connection.disconnect();
-                }
-            }
-        } catch (Exception e) {
-            LOG.log(Level.SEVERE, null, e);
-        }
-        TurnNotifier notifier = Lookup.getDefault().lookup(TurnNotifier.class);
-        if (msg != null && !msg.isEmpty()) {
-            if (notifier != null) {
-                notifier.notifyInTurns(2,
-                        new DelayedPlayerEventSender(new PrivateTextEvent(
-                                NotificationType.TUTORIAL, msg), player));
-            } else {
-                LOG.log(Level.WARNING,
-                        "Unable to send message: ''{0}'' to player: {1}",
-                        new Object[]{msg, player.getName()});
-            }
-        }
-    }
-
-    /**
-     * Return whether the zone is completely empty.
-     *
-     * @return
-     */
-    @Override
-    public boolean isEmpty() {
-        return objects.isEmpty();
-    }
-
-    /**
-     * Return whether the zone contains one or more players.
-     *
-     * @return
-     */
-    @Override
-    public boolean containsPlayer() {
-        boolean result = false;
-        for (RPObject obj : objects.values()) {
-            if (obj instanceof ClientObjectInterface) {
-                result = true;
-                break;
-            }
-        }
-        return result;
-    }
-
-    @Override
-    public void applyPublicEvent(RPEvent event) {
-        applyPublicEvent(event, 0);
-    }
-
-    @Override
-    public void applyPublicEvent(final RPEvent event, final int delay) {
-        for (ClientObjectInterface p : getPlayers()) {
-            LOG.log(Level.FINE, "Adding event to: {0}, {1}, {2}",
-                    new Object[]{p, ((RPObject) p).getID(), p.getZone()});
-            if (delay <= 0) {
-                ((RPObject) p).addEvent(event);
-                p.notifyWorldAboutChanges();
-            } else {
-                LOG.log(Level.FINE, "With a delay of {0} turns", delay);
-                Lookup.getDefault().lookup(TurnNotifier.class).notifyInTurns(
-                        delay,
-                        new DelayedPlayerEventSender(event, p));
-            }
-        }
-        for (RPEntityInterface npc : getNPCS()) {
-            LOG.log(Level.FINE, "Adding event to: {0}, {1}, {2}",
-                    new Object[]{npc, ((RPObject) npc).getID(), npc.getZone()});
-            ((RPObject) npc).addEvent(event);
-            Lookup.getDefault().lookup(IRPWorld.class).modify((RPObject) npc);
-        }
-    }
-
-    /**
-     * @return the description
-     */
-    @Override
-    public String getDescription() {
-        return description;
-    }
-
-    /**
-     * @param description the description to set
-     */
-    @Override
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
-    /**
-     * @return the deleteWhenEmpty
-     */
-    @Override
     public boolean isDeleteWhenEmpty() {
         return deleteWhenEmpty;
     }
 
-    /**
-     * @param deleteWhenEmpty the deleteWhenEmpty to set
-     */
     @Override
-    public void setDeleteWhenEmpty(boolean deleteWhenEmpty) {
-        this.deleteWhenEmpty = deleteWhenEmpty;
+    public boolean isEmpty() {
+        return !iterator().hasNext();
     }
 
-    @Override
-    public void setPassword(final String pass) throws IOException {
-        /**
-         * Encrypt password with private key. This way encryption is unique per
-         * server. (Assuming that the server.ini file was generated and not
-         * copied)
-         */
-        if (pass != null && !pass.isEmpty()) {
-            password = Tool.encrypt(pass,
-                    Configuration.getConfiguration().get("d"));
-        }
-    }
-
-    /**
-     * @return the password
-     */
-    protected String getPassword() {
-        return password;
-    }
-
-    /**
-     * @return the locked
-     */
     @Override
     public boolean isLocked() {
         return !password.trim().isEmpty();
     }
 
     @Override
-    public void unlock() {
-        if (isLocked()) {
-            password = "";
-        }
-    }
-
-    @Override
-    public boolean isPassword(final String pass) {
+    public boolean isPassword(String pass) {
         boolean result;
         try {
             result = Tool.encrypt(pass,
@@ -469,11 +228,79 @@ public class SimpleRPZone extends MarauroaRPZone implements ISimpleRPZone {
         return result;
     }
 
-    /**
-     * @return the npcs
-     */
     @Override
-    public Collection<RPEntityInterface> getNPCS() {
-        return npcs.values();
+    public RPObject remove(RPObject object) {
+        return super.remove(object.getID());
+    }
+
+    @Override
+    public void setDeleteWhenEmpty(boolean deleteWhenEmpty) {
+        this.deleteWhenEmpty = deleteWhenEmpty;
+    }
+
+    @Override
+    public void setDescription(String description) {
+        this.description = description;
+    }
+
+    @Override
+    public void setPassword(String pass) throws IOException {
+        /**
+         * Encrypt password with private key. This way encryption is unique per
+         * server. (Assuming that the server.ini file was generated and not
+         * copied)
+         */
+        if (pass != null && !pass.isEmpty()) {
+            password = Tool.encrypt(pass,
+                    Configuration.getConfiguration().get("d"));
+        }
+    }
+
+    @Override
+    public void showZone() {
+        System.out.println("Zone " + getName() + " contents:");
+        System.out.println("Players: "
+                + (getPlayers().isEmpty() ? "Empty" : ""));
+        getPlayers().stream().forEach((co) -> {
+            System.out.println(co.toString());
+        });
+        System.out.println("NPC's: " + (getNPCS().isEmpty()
+                ? "Empty" : ""));
+        getNPCS().stream().forEach((co) -> {
+            System.out.println(co.toString());
+        });
+        System.out.println("-------------------------------------------------");
+    }
+
+    @Override
+    public void unlock() {
+        if (isLocked()) {
+            password = "";
+        }
+    }
+
+    @Override
+    public Collection<RPObject> getZoneContents() {
+        return objects.values();
+    }
+
+    @Override
+    public Perception getPerception(RPObject player, byte type) {
+        Perception p = super.getPerception(player, type);
+        //Everyone is notified about the event, now discard them to avoid duplication.
+        player.clearEvents();
+        PlayerEntryContainer container
+                = PlayerEntryContainer.getContainer();
+        if (player.has(Entity.CLIENT_ID)) {
+            PlayerEntry entry
+                    = container.get(player.getInt(Entity.CLIENT_ID));
+            if (entry != null && entry.object != null) {
+                entry.object.clearEvents();
+            } else {
+                LOG.log(Level.WARNING,
+                        "Invalid Player Entry: {0}", entry);
+            }
+        }
+        return p;
     }
 }

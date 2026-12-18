@@ -6,21 +6,13 @@ import java.util.List;
 import marauroa.common.game.IRPZone;
 import marauroa.common.game.RPEvent;
 import marauroa.common.game.RPObject;
-import simple.server.core.entity.api.RPObjectMonitor;
+import simple.server.core.entity.api.RPEventListener;
 
 /**
  *
  * @author Javier A. Ortiz Bultrón <javier.ortiz.78@gmail.com>
  */
 public interface IRPWorld extends Iterable<IRPZone> {
-
-    /**
-     * Add player to world
-     *
-     * @param object Object to add
-     * @return true if successful
-     */
-    boolean addPlayer(RPObject object);
 
     /**
      * Add RPZone
@@ -57,14 +49,14 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * @return Removed zone
      * @throws java.lang.Exception
      */
-    IRPZone removeRPZone(IRPZone.ID zoneid) throws java.lang.Exception;
+    IRPZone removeRPZone(IRPZone.ID zoneid) throws Exception;
 
     /**
      * Add RPZone
      *
      * @param name zone to add
      */
-    void addZone(String name);
+    void addRPZone(String name);
 
     /**
      * Add RPZone
@@ -72,7 +64,7 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * @param name zone to add
      * @param description zone description
      */
-    void addZone(String name, String description);
+    void addRPZone(String name, String description);
 
     /**
      * Apply event to target
@@ -108,7 +100,7 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * @param event Event to apply
      * @return true if successful
      */
-    boolean applyPublicEvent(SimpleRPZone zone, RPEvent event);
+    boolean applyPublicEvent(ISimpleRPZone zone, RPEvent event);
 
     /**
      * Apply event to everyone in zone after a delay (in turns)
@@ -118,7 +110,7 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * @param delay amount of turns before applying the event
      * @return true if successful
      */
-    boolean applyPublicEvent(SimpleRPZone zone, RPEvent event, int delay);
+    boolean applyPublicEvent(ISimpleRPZone zone, RPEvent event, int delay);
 
     /**
      * Change object to new zone
@@ -144,14 +136,6 @@ public interface IRPWorld extends Iterable<IRPZone> {
     void deleteIfEmpty(String zone);
 
     /**
-     * Get zone by name
-     *
-     * @param zone zone's name
-     * @return Zone
-     */
-    ISimpleRPZone getRPZone(String zone);
-
-    /**
      * Gives the number of turns that will take place during a given number of
      * seconds.
      *
@@ -168,7 +152,7 @@ public interface IRPWorld extends Iterable<IRPZone> {
      *
      * @return The matching zone, or <code>null</code> if not found.
      */
-    SimpleRPZone getZone(final String id);
+    IRPZone getZone(final String id);
 
     /**
      * Finds a zone by its id.
@@ -177,14 +161,14 @@ public interface IRPWorld extends Iterable<IRPZone> {
      *
      * @return The matching zone, or <code>null</code> if not found.
      */
-    SimpleRPZone getZone(final IRPZone.ID id);
+    IRPZone getZone(final IRPZone.ID id);
 
     /**
      * Get a list of zones
      *
      * @return list of zones
      */
-    List<SimpleRPZone> getZones();
+    List<IRPZone> getZones();
 
     /**
      * Gets all zones in this world.
@@ -217,7 +201,7 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * @param desc new description
      * @return new zone
      */
-    SimpleRPZone updateRPZoneDescription(String zone, String desc);
+    ISimpleRPZone updateRPZoneDescription(String zone, String desc);
 
     /**
      * Request sync from object
@@ -254,7 +238,7 @@ public interface IRPWorld extends Iterable<IRPZone> {
      *
      * @return Default Zone
      */
-    public ISimpleRPZone getDefaultZone();
+    public IRPZone getDefaultZone();
 
     /**
      * Create system accounts.
@@ -268,17 +252,41 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * Register RPObject monitors.
      *
      * @param target Entity name to monitor
-     * @param monitor
+     * @param eventClassName Event name to listen to
+     * @param listener Listener
      */
-    public void registerMonitor(String target, RPObjectMonitor monitor);
+    public void registerMonitor(String target, String eventClassName,
+            RPEventListener listener);
 
     /**
      * Register RPObject monitors.
      *
      * @param target Entity name to monitor
-     * @param monitor
+     * @param eventClassName Event name to listen to
+     * @param listener Listener
      */
-    public void unregisterMonitor(String target, RPObjectMonitor monitor);
+    public void registerMonitor(RPObject target, String eventClassName,
+            RPEventListener listener);
+
+    /**
+     * Register RPObject monitors.
+     *
+     * @param target Entity name to monitor
+     * @param eventClassName Event name to listen to
+     * @param listener Listener
+     */
+    public void unregisterMonitor(String target, String eventClassName,
+            RPEventListener listener);
+
+    /**
+     * Register RPObject monitors.
+     *
+     * @param target Entity name to monitor
+     * @param eventClassName Event name to listen to
+     * @param listener Listener
+     */
+    public void unregisterMonitor(RPObject target, String eventClassName,
+            RPEventListener listener);
 
     /**
      * Get ID of object by name.
@@ -325,4 +333,20 @@ public interface IRPWorld extends Iterable<IRPZone> {
      * @param zoneid Zone to clean.
      */
     public void emptyZone(IRPZone.ID zoneid);
+
+    /**
+     * Get a player from the world.
+     *
+     * @param name Name of the player.
+     * @return Player or null if not found.
+     */
+    public RPObject getPlayer(String name);
+
+    /**
+     * Get a player from the world.
+     *
+     * @param name Name of the player.
+     * @return Player or null if not found.
+     */
+    public RPObject getNPC(String name);
 }

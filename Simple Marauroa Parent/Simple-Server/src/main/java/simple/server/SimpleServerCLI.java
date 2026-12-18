@@ -4,18 +4,19 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.sql.SQLException;
+import java.util.Properties;
 import java.util.StringTokenizer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import marauroa.common.Configuration;
 import marauroa.common.crypto.Hash;
-import marauroa.common.game.RPObject;
+import marauroa.common.game.IRPZone;
 import marauroa.server.game.db.AccountDAO;
 import marauroa.server.game.db.DAORegister;
 import org.openide.util.Lookup;
-import simple.common.game.ClientObjectInterface;
 import simple.server.core.action.ActionProvider;
 import simple.server.core.engine.IRPWorld;
-import simple.server.core.engine.SimpleRPZone;
+import simple.server.core.engine.ISimpleRPZone;
 import simple.server.core.entity.RPEntityInterface;
 import simple.server.core.event.api.IRPEvent;
 import simple.server.core.tool.Tool;
@@ -43,7 +44,7 @@ class SimpleServerCLI extends Thread {
             input = new BufferedReader(new InputStreamReader(System.in));
             String line;
             line = input.readLine();
-            while (!line.equals("")) {
+            while (line != null && !line.equals("")) {
                 processInput(line.trim());
                 line = input.readLine();
             }
@@ -59,7 +60,7 @@ class SimpleServerCLI extends Thread {
             String temp;//Used to hold temporary values
             switch (token) {
                 case "help":
-                    LOG.info("Valid commands include: create, delete, quit, show.");
+                    LOG.info("Valid commands include: create, delete, quit, show, info.");
                     break;
                 case "quit":
                     LOG.info("Are you sure you want to quit? (Y/N)");
@@ -123,13 +124,16 @@ class SimpleServerCLI extends Thread {
                                 LOG.log(Level.WARNING, "Unknown parameter: {0}", temp);
                         }
                     } else {
-                        LOG.warning("Missing parameters for create command!\n"
+                        LOG.warning("Missing parameters for delete command!\n"
                                 + "Usage: create <option> <parameters>\n"
                                 + "Options: account\n"
                                 + "Parameters:\n"
                                 + "-u <username>\n"
                                 + "-p <password>\n"
-                                + "-e <email>");
+                                + "-e <email>\n"
+                                + "Options: zone\n"
+                                + "Parameters:\n"
+                                + "<zone name>");
                     }
                     break;
                 case "show":
@@ -138,34 +142,31 @@ class SimpleServerCLI extends Thread {
                         StringBuilder sb = new StringBuilder();
                         switch (temp) {
                             case "entity":
-                                for (RPEntityInterface e : Lookup.getDefault()
-                                        .lookupAll(RPEntityInterface.class)) {
+                                Lookup.getDefault()
+                                        .lookupAll(RPEntityInterface.class).forEach((e) -> {
                                     sb.append(e.getClass().getSimpleName()).append("\n");
-                                }
+                                });
                                 LOG.info(sb.toString());
                                 break;
                             case "extension":
-                                for (MarauroaServerExtension e
-                                        : Lookup.getDefault()
-                                        .lookupAll(MarauroaServerExtension.class)) {
+                                Lookup.getDefault()
+                                        .lookupAll(MarauroaServerExtension.class).forEach((e) -> {
                                     sb.append(e.getName()).append("\n");
-                                }
+                                });
                                 LOG.info(sb.toString());
                                 break;
                             case "action":
-                                for (ActionProvider e
-                                        : Lookup.getDefault()
-                                        .lookupAll(ActionProvider.class)) {
+                                Lookup.getDefault()
+                                        .lookupAll(ActionProvider.class).forEach((e) -> {
                                     sb.append(e.getClass().getSimpleName()).append("\n");
-                                }
+                                });
                                 LOG.info(sb.toString());
                                 break;
                             case "event":
-                                for (IRPEvent e
-                                        : Lookup.getDefault()
-                                        .lookupAll(IRPEvent.class)) {
+                                Lookup.getDefault()
+                                        .lookupAll(IRPEvent.class).forEach((e) -> {
                                     sb.append(e.getName()).append("\n");
-                                }
+                                });
                                 LOG.info(sb.toString());
                                 break;
                             case "zone":
@@ -177,26 +178,29 @@ class SimpleServerCLI extends Thread {
                                     while (st.hasMoreTokens()) {
                                         z += st.nextToken() + " ";
                                     }
-                                    SimpleRPZone zone = world.getZone(z.trim());
+                                    IRPZone zone = world.getZone(z.trim());
                                     if (zone == null) {
                                         LOG.log(Level.WARNING,
                                                 "Unable to find zone: {0}", z);
                                     } else {
-                                        sb.append("Players--------------------"
-                                                + "---------------").append("\n");
-                                        for (ClientObjectInterface p : zone.getPlayers()) {
-                                            sb.append(p.getName()).append("\n");
-                                        }
-                                        sb.append("NPC------------------------"
-                                                + "-----------").append("\n");
-                                        for (RPEntityInterface npc : zone.getNPCS()) {
-                                            sb.append(Tool.extractName((RPObject) npc)).append("\n");
+                                        if (zone instanceof ISimpleRPZone) {
+                                            ISimpleRPZone sz = (ISimpleRPZone) zone;
+                                            sb.append("Players--------------------"
+                                                    + "---------------").append("\n");
+                                            sz.getPlayers().forEach((p) -> {
+                                                sb.append(p.getName()).append("\n");
+                                            });
+                                            sb.append("NPC------------------------"
+                                                    + "-----------").append("\n");
+                                            sz.getNPCS().forEach((npc) -> {
+                                                sb.append(Tool.extractName(npc)).append("\n");
+                                            });
                                         }
                                     }
                                 } else {
-                                    for (SimpleRPZone zone : world.getZones()) {
-                                        sb.append(zone.getName()).append("\n");
-                                    }
+                                    world.getZones().forEach((zone) -> {
+                                        sb.append(zone.getID()).append("\n");
+                                    });
                                 }
                                 LOG.info(sb.toString());
                                 break;
@@ -204,13 +208,37 @@ class SimpleServerCLI extends Thread {
                                 LOG.log(Level.WARNING, "Unknown parameter: {0}", temp);
                         }
                     } else {
-                        LOG.warning("Missing parameters for create command!\n"
+                        LOG.warning("Missing parameters for show command!\n"
                                 + "Usage: create <option> <parameters>\n"
                                 + "Options: account\n"
                                 + "Parameters:\n"
-                                + "-u <username>\n"
-                                + "-p <password>\n"
-                                + "-e <email>");
+                                + "entity\n"
+                                + "extension\n"
+                                + "action\n"
+                                + "event\n"
+                                + "zone\n");
+                    }
+                    break;
+                case "info":
+                    //Display server information
+                    try {
+                        Configuration conf = Configuration.getConfiguration();
+                        Properties p = conf.getAsProperties();
+                        StringBuilder sb = new StringBuilder();
+                        p.entrySet().stream().filter((entry)
+                                -> (!entry.getKey().equals("e")
+                                && !entry.getKey().equals("d")
+                                && !entry.getKey().equals("n")
+                                && !entry.getKey().toString().startsWith("jdbc")
+                                && !entry.getKey().toString()
+                                        .contains("password")))
+                                .forEachOrdered((entry) -> {
+                                    sb.append(entry.getKey()).append(": ")
+                                            .append(entry.getValue()).append('\n');
+                                }); //Make sure not to disclose security info.
+                        LOG.log(Level.INFO, sb.toString());
+                    } catch (IOException ex) {
+                        LOG.log(Level.SEVERE, null, ex);
                     }
                     break;
                 default:
@@ -342,7 +370,7 @@ class SimpleServerCLI extends Thread {
             if (world.hasRPZone(zone.trim())) {
                 LOG.log(Level.INFO, "Zone: {0} already exists!", zone);
             } else {
-                world.addZone(zone.trim());
+                world.addRPZone(zone.trim());
                 LOG.log(Level.INFO, "Zone: {0} succesfully created!", zone);
             }
         }

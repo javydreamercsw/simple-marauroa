@@ -7,7 +7,7 @@ package com.reflexit.magiccards.core.storage.database;
 import com.reflexit.magiccards.core.model.ICardAttribute;
 import java.io.Serializable;
 import java.util.List;
-import javax.persistence.*;
+import jakarta.persistence.*;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlTransient;
 

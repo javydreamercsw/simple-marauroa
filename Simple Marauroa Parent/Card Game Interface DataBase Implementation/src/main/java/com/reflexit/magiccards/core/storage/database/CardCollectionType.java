@@ -8,7 +8,7 @@ import com.reflexit.magiccards.core.model.ICardCollectionType;
 import java.io.Serializable;
 import java.util.List;
 import java.util.logging.Logger;
-import javax.persistence.*;
+import jakarta.persistence.*;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlTransient;
 
