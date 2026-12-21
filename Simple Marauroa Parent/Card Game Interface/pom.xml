@@ -2,7 +2,7 @@
       <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>net.sourceforge.javydreamercsw</groupId>
+    <groupId>io.github.javydreamercsw</groupId>
     <artifactId>Simple-Marauroa</artifactId>
     <version>0.03.00-SNAPSHOT</version>
   </parent>
