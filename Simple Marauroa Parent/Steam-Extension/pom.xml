@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>io.github.javydreamercsw</groupId>
+        <artifactId>Simple-Marauroa</artifactId>
+        <version>0.03.00-SNAPSHOT</version>
+    </parent>
+    <artifactId>Steam-Extension</artifactId>
+    <packaging>jar</packaging>
+    <name>Steam Extension</name>
+    <description>SteamWorks4J integration for simple-marauroa: Cloud saves, achievements, and overlay.</description>
+    <dependencies>
+        <dependency>
+            <groupId>io.github.javydreamercsw</groupId>
+            <artifactId>Marauroa-Simple-Client</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.code-disaster.steamworks4j</groupId>
+            <artifactId>steamworks4j</artifactId>
+            <version>1.9.0</version>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <version>${unit.test.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+    <properties>
+        <maven.compiler.source>21</maven.compiler.source>
+        <maven.compiler.target>21</maven.compiler.target>
+    </properties>
+</project>

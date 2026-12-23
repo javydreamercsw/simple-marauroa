@@ -6,7 +6,7 @@ package com.reflexit.magiccards.core.storage.database;
 
 import java.io.Serializable;
 import java.util.logging.Logger;
-import javax.persistence.*;
+import jakarta.persistence.*;
 
 /**
  *

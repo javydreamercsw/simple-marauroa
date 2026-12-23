@@ -4,21 +4,25 @@ import java.io.IOException;
 import static java.lang.Thread.sleep;
 import java.net.ConnectException;
 import java.net.SocketException;
-import java.util.Collection;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Timer;
+import java.util.TimerTask;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
 import marauroa.client.BannedAddressException;
 import marauroa.client.ClientFramework;
 import marauroa.client.LoginFailedException;
 import marauroa.client.TimeoutException;
-import marauroa.client.net.IPerceptionListener;
 import marauroa.client.net.PerceptionHandler;
 import marauroa.common.game.AccountResult;
 import marauroa.common.game.CharacterResult;
 import marauroa.common.game.RPAction;
+import marauroa.common.game.RPClass;
 import marauroa.common.game.RPObject;
 import marauroa.common.net.InvalidVersionException;
 import marauroa.common.net.message.MessageS2CLoginNACK.Reasons;
@@ -26,36 +30,33 @@ import marauroa.common.net.message.MessageS2CPerception;
 import marauroa.common.net.message.TransferContent;
 import org.openide.util.Lookup;
 import org.openide.util.lookup.ServiceProvider;
-import simple.client.api.AddListener;
-import simple.client.api.ClearListener;
-import simple.client.api.DeleteListener;
-import simple.client.api.ExceptionListener;
+import org.openide.util.lookup.ServiceProviders;
 import simple.client.api.IWorldManager;
-import simple.client.api.ModificationListener;
-import simple.client.api.PerceptionListener;
-import simple.client.api.SelfChangeListener;
-import simple.client.api.SyncListener;
+import simple.server.core.action.WellKnownActionConstant;
+import simple.server.core.action.chat.PublicChatAction;
 import simple.server.core.entity.clientobject.ClientObject;
 
 /**
  *
  * @author Javier A. Ortiz Bultron <javier.ortiz.78@gmail.com>
  */
-@ServiceProvider(service = ClientFrameworkProvider.class, position = 1)
-public class DefaultClient implements ClientFrameworkProvider {
+@ServiceProviders({
+    @ServiceProvider(service = ClientFrameworkProvider.class)
+    ,@ServiceProvider(service = MessageProvider.class)})
+public class DefaultClient extends SimpleClient implements ClientFrameworkProvider,
+        MessageProvider {
 
     private String port;
     private String gameName;
     private String version;
     private marauroa.client.ClientFramework clientManager;
-    private PerceptionHandler handler;
     private static boolean showWorld = false, chat = false;
     private String character;
     private String host;
     private String username;
     private String password;
     private String email;
-    private Map<String, RPObject> characters = new HashMap<>();
+    private final Map<String, RPObject> characters = new HashMap<>();
     private boolean createDefaultCharacter = false;
     private boolean connected = false;
     private boolean autocreation = true;
@@ -83,160 +84,12 @@ public class DefaultClient implements ClientFrameworkProvider {
         chat = aChat;
     }
 
-    public DefaultClient() {
-        if (handler == null) {
-            handler = new PerceptionHandler(new IPerceptionListener() {
-                @Override
-                public boolean onAdded(RPObject object) {
-                    boolean result = false;
-                    LOG.log(Level.FINE, "onAdded: {0}", object);
-                    for (AddListener listener
-                            : Lookup.getDefault().lookupAll(AddListener.class)) {
-                        if (!listener.onAdded(object)) {
-                            result = true;
-                        }
-                    }
-                    return result;
-                }
-
-                @Override
-                public boolean onClear() {
-                    LOG.fine("onClear");
-                    boolean result = false;
-                    for (ClearListener listener
-                            : Lookup.getDefault().lookupAll(ClearListener.class)) {
-                        if (!listener.onClear()) {
-                            result = true;
-                        }
-                    }
-                    return result;
-                }
-
-                @Override
-                public boolean onDeleted(RPObject object) {
-                    LOG.log(Level.FINE, "onDeleted: {0}", object);
-                    boolean result = false;
-                    for (DeleteListener listener
-                            : Lookup.getDefault().lookupAll(DeleteListener.class)) {
-                        if (!listener.onDeleted(object)) {
-                            result = true;
-                        }
-                    }
-                    Lookup.getDefault().lookup(IWorldManager.class).getWorld()
-                            .remove(object.getID());
-                    return result;
-                }
-
-                @Override
-                public void onException(Exception exception,
-                        MessageS2CPerception perception) {
-                    Lookup.getDefault().lookupAll(ExceptionListener.class).stream().forEach((listener) -> {
-                        listener.onException(exception, perception);
-                    });
-                    LOG.log(Level.SEVERE, getPort(), exception);
-                }
-
-                @Override
-                public boolean onModifiedAdded(RPObject object, RPObject changes) {
-                    LOG.log(Level.FINE, "onModifiedAdded: {0}, {1}",
-                            new Object[]{object, changes});
-                    boolean result = false;
-                    for (ModificationListener listener
-                            : Lookup.getDefault().lookupAll(ModificationListener.class)) {
-                        if (!listener.onModifiedAdded(object, changes)) {
-                            result = true;
-                        }
-                    }
-                    return result;
-                }
-
-                @Override
-                public boolean onModifiedDeleted(RPObject object, RPObject changes) {
-                    LOG.log(Level.FINE, "onModifiedDeleted: {0}, {1}",
-                            new Object[]{object, changes});
-                    boolean result = false;
-                    for (ModificationListener listener
-                            : Lookup.getDefault().lookupAll(ModificationListener.class)) {
-                        if (!listener.onModifiedDeleted(object, changes)) {
-                            result = true;
-                        }
-                    }
-                    return result;
-                }
-
-                @Override
-                public boolean onMyRPObject(RPObject added, RPObject deleted) {
-                    boolean result = true;
-                    RPObject.ID id = null;
-                    if (added != null) {
-                        id = added.getID();
-                    }
-                    if (deleted != null) {
-                        id = deleted.getID();
-                    }
-                    if (id != null) {
-                        RPObject object = Lookup.getDefault().lookup(IWorldManager.class).get(id);
-                        if (object != null) {
-                            object.applyDifferences(added, deleted);
-                            Collection<? extends SelfChangeListener> listeners
-                                    = Lookup.getDefault().lookupAll(SelfChangeListener.class);
-                            for (SelfChangeListener listener : listeners) {
-                                if (!listener.onMyRPObject(added, deleted)) {
-                                    result = false;
-                                    break;
-                                }
-                            }
-                        }
-                    } else {
-                        // Unchanged.
-                        // Do nothing.
-                    }
-                    return result;
-                }
-
-                @Override
-                public void onPerceptionBegin(byte type, int timestamp) {
-                    Lookup.getDefault().lookupAll(PerceptionListener.class)
-                            .stream().forEach((listener) -> {
-                                listener.onPerceptionBegin(type, timestamp);
-                            });
-                }
-
-                @Override
-                public void onPerceptionEnd(byte type, int timestamp) {
-                    Lookup.getDefault().lookupAll(PerceptionListener.class)
-                            .stream().forEach((listener) -> {
-                                listener.onPerceptionEnd(type, timestamp);
-                            });
-                }
-
-                @Override
-                public void onSynced() {
-                    Lookup.getDefault().lookupAll(SyncListener.class).stream()
-                            .forEach((listener) -> {
-                                listener.onSynced();
-                            });
-                }
-
-                @Override
-                public void onUnsynced() {
-                    Lookup.getDefault().lookupAll(SyncListener.class).stream()
-                            .forEach((listener) -> {
-                                listener.onUnsynced();
-                            });
-                }
-            });
-        }
-        if (clientManager == null) {
-            createClientManager(gameName != null ? gameName : "jWrestling",
-                    version != null ? version : "1.0");
-        }
-    }
-
     protected void createClientManager(String name, String gversion) {
         setGameName(name);
         setVersion(gversion);
         setClientManager(new ClientFramework("log4j.properties") {
+            Timer timer = null;
+
             @Override
             protected String getGameName() {
                 return DefaultClient.this.getGameName();
@@ -254,30 +107,22 @@ public class DefaultClient implements ClientFrameworkProvider {
                             message.getPerceptionTimestamp());
                     getPerceptionHandler().apply(message,
                             Lookup.getDefault().lookup(IWorldManager.class).getWorld());
-                    int i = message.getPerceptionTimestamp();
-                    if (isChat()) {
-                        RPAction action = new RPAction();
-                        if (i % 50 == 0) {
-                            action.put("type", "chat");
-                            action.put("text", "Hi!");
-                            send(action);
-                        } else if (i % 50 == 20) {
-                            action.put("type", "chat");
-                            action.put("text", "How are you?");
-                            send(action);
-                        }
+                    if (timer == null) {
+                        timer = new Timer();
+                        timer.schedule(new TalkToServer(DefaultClient.this), 0, 5000);
                     }
                     if (isShowWorld()) {
-                        LOG.log(Level.FINE, "<World contents ------------------------------------->");
+                        StringBuilder sb = new StringBuilder();
+                        sb.append("<World contents ------------------------------------->").append("\n");
                         int j = 0;
                         for (RPObject object
                                 : Lookup.getDefault().lookup(IWorldManager.class)
-                                .getWorld().values()) {
+                                        .getWorld().values()) {
                             j++;
-                            LOG.log(Level.FINE, "{0}. {1}",
-                                    new Object[]{j, object});
+                            sb.append(j).append(":").append(object).append("\n");
                         }
-                        LOG.log(Level.FINE, "</World contents ------------------------------------->");
+                        sb.append("</World contents ------------------------------------->").append("\n");
+                        LOG.info(sb.toString());
                     }
                 } catch (Exception e) {
                     LOG.log(Level.SEVERE, null, e);
@@ -303,34 +148,72 @@ public class DefaultClient implements ClientFrameworkProvider {
             @Override
             protected void onAvailableCharacters(String[] characters) {
                 //See onAvailableCharacterDetails
-            }
-
-            @Override
-            protected void onAvailableCharacterDetails(Map<String, RPObject> characters) {
-                DefaultClient.this.characters = characters;
-                // If there are no characters, create one with the specified name automatically
-                if (characters.isEmpty() && isCreateDefaultCharacter()) {
-                    LOG.log(Level.WARNING,
-                            "The requested character is not available, trying "
-                            + "to create character {0}", getCharacter());
-                    final ClientObject template = new ClientObject();
+                LOG.log(Level.INFO, "onAvailableCharacters: {0}",
+                        Arrays.toString(characters));
+                // Autologin if a valid character was specified.
+                if (characters.length == 1) {
                     try {
-                        final CharacterResult result = createCharacter(getCharacter(),
-                                template);
-                        if (result.getResult().failed()) {
-                            LOG.log(Level.WARNING, result.getResult().getText());
+                        LOG.log(Level.INFO,
+                                "Automatically choosing character: {0}",
+                                getCharacter());
+                        if (!chooseCharacter(characters[0])) {
+                            LOG.log(Level.SEVERE,
+                                    "Unable to choose character: {0}",
+                                    getCharacter());
                         }
                     } catch (final BannedAddressException | TimeoutException | InvalidVersionException e) {
                         LOG.log(Level.SEVERE, null, e);
                     }
-                    return;
+                } else if (characters.length > 1) {
+                    //Pick from your characters
+                    String[] possibilities = characters.clone();
+                    String s = (String) JOptionPane.showInputDialog(
+                            new JFrame(),
+                            "Please choose a character.",
+                            "Choose Character",
+                            JOptionPane.PLAIN_MESSAGE,
+                            null,
+                            possibilities,
+                            null);
+
+                    if ((s != null) && (s.length() > 0)) {
+                        try {
+                            if (!chooseCharacter(s)) {
+                                LOG.log(Level.SEVERE,
+                                        "Unable to choose character: {0}", s);
+                            }
+                        } catch (TimeoutException | InvalidVersionException | BannedAddressException ex) {
+                            LOG.log(Level.SEVERE, null, ex);
+                        }
+                    }
                 }
-                // Autologin if a valid character was specified.
-                if ((getCharacter() != null)
-                        && (characters.keySet().contains(getCharacter()))
-                        && isCreateDefaultCharacter()) {
+            }
+
+            @Override
+            protected void onAvailableCharacterDetails(Map<String, RPObject> characters) {
+                Lookup.getDefault().lookup(ClientFrameworkProvider.class)
+                        .getCharacters().clear();
+                Lookup.getDefault().lookup(ClientFrameworkProvider.class)
+                        .getCharacters().putAll(characters);
+                // If there are no characters, create one with the specified name automatically
+                if (characters.isEmpty() && isCreateDefaultCharacter()) {
+                    LOG.log(Level.WARNING,
+                            "No characters available, trying "
+                            + "to create character {0}", getCharacter());
+                    RPObject template = new RPObject();
+                    if (RPClass.hasRPClass(ClientObject.DEFAULT_RP_CLASSNAME)) {
+                        template = new ClientObject(new RPObject());
+                    }
                     try {
-                        chooseCharacter(getCharacter());
+                        final CharacterResult result
+                                = createCharacter(getCharacter(), template);
+                        if (result.getResult().failed()) {
+                            LOG.log(Level.WARNING,
+                                    result.getResult().getText());
+                        } else {
+                            LOG.log(Level.INFO, "Created character: {0}",
+                                    getCharacter());
+                        }
                     } catch (final BannedAddressException | TimeoutException | InvalidVersionException e) {
                         LOG.log(Level.SEVERE, null, e);
                     }
@@ -358,15 +241,25 @@ public class DefaultClient implements ClientFrameworkProvider {
     private void showLoginDialog() {
         LoginProvider lp = Lookup.getDefault().lookup(LoginProvider.class);
         if (lp != null) {
-            lp.displayLoginDialog();
+            if (!lp.isAuthenticated()) {
+                lp.displayLoginDialog();
+            }
         }
     }
 
     @Override
     @SuppressWarnings("empty-statement")
     public void run() {
+        if (getPerceptionHandler() == null) {
+            setPerceptionHandler(handler);
+        }
+        if (getClientManager() == null) {
+            createClientManager(gameName != null ? gameName : "Simple",
+                    version != null ? version : "1.00");
+        }
         try {
-            if (!Lookup.getDefault().lookup(LoginProvider.class).isAuthenticated()) {
+            LoginProvider lp = Lookup.getDefault().lookup(LoginProvider.class);
+            if (lp != null && !lp.isAuthenticated()) {
                 showLoginDialog();
             }
             getClientManager().connect(getHost(), Integer.parseInt(getPort()));
@@ -377,9 +270,22 @@ public class DefaultClient implements ClientFrameworkProvider {
             getClientManager().login(getUsername(), password);
             connected = true;
         } catch (ConnectException ex) {
-            Lookup.getDefault().lookup(MessageProvider.class).displayWarning(
-                    "Unable to connect",
-                    "Unable to connect to the server: " + getHost());
+            LOG.log(Level.WARNING, host, ex);
+            MessageProvider mp = Lookup.getDefault().lookup(MessageProvider.class);
+            if (mp != null) {
+                mp.displayWarning(
+                        "Unable to connect",
+                        "Unable to connect to the server: " + getHost()
+                        + "@" + getPort()
+                        + "\n" + ex.getLocalizedMessage());
+            } else {
+                LOG.log(Level.WARNING,
+                        "Unable to connect to the server: {0}@{2}\n{1}",
+                        new Object[]{getHost(), ex.getLocalizedMessage(),
+                            getPort()});
+            }
+            Lookup.getDefault().lookup(LoginProvider.class)
+                    .setAuthenticated(false);
             showLoginDialog();
         } catch (IOException ex) {
             LOG.log(Level.SEVERE, null, ex);
@@ -393,7 +299,7 @@ public class DefaultClient implements ClientFrameworkProvider {
                         if (lp != null) {
                             lp.getEmailFromUser();
                             while (getEmail().trim().isEmpty()) {
-                                Thread.sleep(100);
+                                sleep(100);
                             }
                         }
                     }
@@ -412,14 +318,17 @@ public class DefaultClient implements ClientFrameworkProvider {
                             break;
                         case FAILED_CREATE_ON_MAIN_INSTEAD:
                             LOG.severe("Account creation is disabled on server!");
-                            Lookup.getDefault().lookup(MessageProvider.class).displayError("ERROR",
-                                    "Account creation is disabled on server!");
+                            Lookup.getDefault().lookup(MessageProvider.class)
+                                    .displayError("ERROR",
+                                            "Account creation is disabled on server!");
                             break;
                         default:
                             LOG.log(Level.SEVERE, "Unable to create account: {0}",
                                     result.getResult().getText());
-                            Lookup.getDefault().lookup(MessageProvider.class).displayError("ERROR",
-                                    "Unable to create account: " + result.getResult().getText());
+                            Lookup.getDefault().lookup(MessageProvider.class)
+                                    .displayError("ERROR",
+                                            "Unable to create account: "
+                                            + result.getResult().getText());
                             break;
                     }
                 } catch (LoginFailedException | TimeoutException | BannedAddressException ex) {
@@ -429,19 +338,25 @@ public class DefaultClient implements ClientFrameworkProvider {
                                         ex.getLocalizedMessage()
                                         + "\nMake sure you have verified "
                                         + "your account. Check your provided email.");
+                        Lookup.getDefault().lookup(LoginProvider.class)
+                                .setAuthenticated(false);
                         showLoginDialog();
                     }
                 } catch (InvalidVersionException ex) {
                     Lookup.getDefault().lookup(MessageProvider.class)
                             .displayError("Invalid version!",
                                     "Invalid version: " + ex.getVersion()
-                                    + " vs. protocol version: " + ex.getProtocolVersion());
+                                    + " vs. protocol version: "
+                                    + ex.getProtocolVersion());
                 } catch (InterruptedException ex) {
-                    Logger.getLogger(DefaultClient.class.getName()).log(Level.SEVERE, null, ex);
+                    LOG.log(Level.SEVERE, null, ex);
                 }
             } else {
                 Lookup.getDefault().lookup(MessageProvider.class)
-                        .displayWarning("Login Failed!", e.getLocalizedMessage());
+                        .displayWarning("Login Failed!",
+                                e.getReason().toString());
+                Lookup.getDefault().lookup(LoginProvider.class)
+                        .setAuthenticated(false);
                 showLoginDialog();
             }
         } catch (InvalidVersionException | TimeoutException | BannedAddressException ex) {
@@ -474,7 +389,7 @@ public class DefaultClient implements ClientFrameworkProvider {
     }
 
     @Override
-    public marauroa.client.ClientFramework getClientManager() {
+    public final marauroa.client.ClientFramework getClientManager() {
         return clientManager;
     }
 
@@ -487,7 +402,7 @@ public class DefaultClient implements ClientFrameworkProvider {
     }
 
     @Override
-    public PerceptionHandler getPerceptionHandler() {
+    public final PerceptionHandler getPerceptionHandler() {
         return handler;
     }
 
@@ -509,7 +424,7 @@ public class DefaultClient implements ClientFrameworkProvider {
     }
 
     @Override
-    public void setPerceptionHandler(PerceptionHandler handler) {
+    public final void setPerceptionHandler(PerceptionHandler handler) {
         this.handler = handler;
     }
 
@@ -619,5 +534,55 @@ public class DefaultClient implements ClientFrameworkProvider {
     @Override
     public void setAutoCreation(boolean autocreation) {
         this.autocreation = autocreation;
+    }
+
+    @Override
+    public void displayWarning(String title, String message) {
+        LOG.log(Level.WARNING, "{0}: {1}", new Object[]{title, message});
+    }
+
+    @Override
+    public void displayError(String title, String message) {
+        LOG.log(Level.SEVERE, "{0}: {1}", new Object[]{title, message});
+    }
+
+    @Override
+    public void displayInfo(String title, String message) {
+        LOG.log(Level.FINE, "{0}: {1}", new Object[]{title, message});
+    }
+
+    @Override
+    public void disconnect() {
+        this.connected = false;
+    }
+
+    class TalkToServer extends TimerTask {
+
+        private final ClientFrameworkProvider client;
+        private int i = 0;
+
+        public TalkToServer(ClientFrameworkProvider client) {
+            this.client = client;
+        }
+
+        @Override
+        public void run() {
+            if (isChat()) {
+                RPAction action = new RPAction();
+                if (i % 2 != 0) {
+                    action.put(WellKnownActionConstant.TYPE,
+                            PublicChatAction.CHAT);
+                    action.put(WellKnownActionConstant.TEXT,
+                            "How are you?");
+                    client.getClientManager().send(action);
+                } else {
+                    action.put(WellKnownActionConstant.TYPE,
+                            PublicChatAction.CHAT);
+                    action.put(WellKnownActionConstant.TEXT, "Hi!");
+                    client.getClientManager().send(action);
+                }
+                i++;
+            }
+        }
     }
 }

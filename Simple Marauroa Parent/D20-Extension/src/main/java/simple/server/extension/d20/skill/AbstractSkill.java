@@ -1,5 +1,7 @@
 package simple.server.extension.d20.skill;
 
+import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,11 +11,14 @@ import java.util.logging.Logger;
 import marauroa.common.game.Definition;
 import marauroa.common.game.RPClass;
 import marauroa.common.game.RPObject;
+import org.openide.util.Lookup;
+import simple.server.core.entity.Entity;
 import simple.server.core.entity.RPEntity;
 import simple.server.extension.d20.D20Characteristic;
 import simple.server.extension.d20.ability.D20Ability;
 import simple.server.extension.d20.dice.DiceParser;
 import simple.server.extension.d20.dice.DieRoll;
+import simple.server.extension.d20.level.AbstractLevelEntity;
 import simple.server.extension.d20.level.D20Level;
 import simple.server.extension.d20.rpclass.D20Class;
 import static simple.server.extension.d20.skill.D20Skill.MODS;
@@ -22,7 +27,7 @@ import static simple.server.extension.d20.skill.D20Skill.MODS;
  *
  * @author Javier A. Ortiz Bultron javier.ortiz.78@gmail.com
  */
-public abstract class AbstractSkill extends RPEntity implements D20Skill {
+public abstract class AbstractSkill extends AbstractLevelEntity implements D20Skill {
 
     private final List<Class<? extends D20Class>> exclusiveClasses
             = new ArrayList<>();
@@ -35,18 +40,21 @@ public abstract class AbstractSkill extends RPEntity implements D20Skill {
     public static final String RANK = "rank";
     public final static String RP_CLASS = "Abstract Skill";
 
+    @SuppressWarnings("OverridableMethodCallInConstructor")
     public AbstractSkill() {
         RPCLASS_NAME = getClass().getSimpleName().replaceAll("_", " ");
         setName(RPCLASS_NAME);
         put(D20Level.LEVEL, 0);
     }
 
+    @SuppressWarnings("OverridableMethodCallInConstructor")
     public AbstractSkill(int level) {
         RPCLASS_NAME = getClass().getSimpleName().replaceAll("_", " ");
         setName(RPCLASS_NAME);
         put(D20Level.LEVEL, level);
     }
 
+    @SuppressWarnings("OverridableMethodCallInConstructor")
     public AbstractSkill(RPObject object) {
         super(object);
         RPCLASS_NAME = getClass().getSimpleName().replaceAll("_", " ");
@@ -108,14 +116,11 @@ public abstract class AbstractSkill extends RPEntity implements D20Skill {
 
     @Override
     public void generateRPClass() {
+        super.generateRPClass();
         if (!RPClass.hasRPClass(RP_CLASS)) {
-            try {
-                RPClass clazz = new RPClass(RP_CLASS);
-                clazz.addAttribute(RANK, Definition.Type.STRING);
-                clazz.isA(RPEntity.class.newInstance().getRPClassName());
-            } catch (InstantiationException | IllegalAccessException ex) {
-                LOG.log(Level.SEVERE, null, ex);
-            }
+            RPClass clazz = new RPClass(RP_CLASS);
+            clazz.addAttribute(RANK, Definition.Type.STRING);
+            clazz.isA(RPEntity.DEFAULT_RPCLASS);
         }
         if (!RPCLASS_NAME.isEmpty() && !RPClass.hasRPClass(RPCLASS_NAME)) {
             RPClass clazz = new RPClass(RPCLASS_NAME);
@@ -139,5 +144,21 @@ public abstract class AbstractSkill extends RPEntity implements D20Skill {
     @Override
     public Map<Class<? extends D20Characteristic>, Integer> getOpponentRequirements() {
         return opponentRequirements;
+    }
+
+    public static D20Skill extract(RPObject obj) {
+        D20Skill result = null;
+        for (D20Skill m : Lookup.getDefault().lookupAll(D20Skill.class)) {
+            if (m.getCharacteristicName().equals(obj.get(Entity.NAME))) {
+                try {
+                    Constructor c = m.getClass().getConstructor(RPObject.class);
+                    result = (D20Skill) c.newInstance(obj);
+                    break;
+                } catch (NoSuchMethodException | SecurityException | InstantiationException | IllegalAccessException | IllegalArgumentException | InvocationTargetException ex) {
+                    LOG.log(Level.SEVERE, null, ex);
+                }
+            }
+        }
+        return result;
     }
 }

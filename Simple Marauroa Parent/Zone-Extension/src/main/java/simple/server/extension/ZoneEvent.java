@@ -17,22 +17,25 @@ import simple.server.core.event.api.IRPEvent;
 public class ZoneEvent extends SimpleRPEvent {
 
     public static final String FIELD = "field", RPCLASS_NAME = "zone_event",
-            ACTION = "action", DESC = "description";
+            ACTION = "action", DESC = "description", ROOM = "room";
     public static final int ADD = 1, UPDATE = 2, REMOVE = 3, LISTZONES = 4,
-            NEEDPASS = 5, JOIN = 6;
+            NEEDPASS = 5, JOIN = 6, LISTPLAYERS = 7;
 
     /**
      * Creates the rpclass.
      */
     @Override
     public void generateRPClass() {
-        RPClass rpclass = new RPClass(RPCLASS_NAME);
-        rpclass.add(DefinitionClass.ATTRIBUTE, FIELD, Type.STRING);
-        rpclass.add(DefinitionClass.ATTRIBUTE, DESC, Type.LONG_STRING);
-        rpclass.add(DefinitionClass.ATTRIBUTE, ACTION, Type.INT);
-        rpclass.add(DefinitionClass.ATTRIBUTE, ZoneExtension.SEPARATOR,
-                Type.STRING);
-        addCommonAttributes(rpclass);
+        if (!RPClass.hasRPClass(RPCLASS_NAME)) {
+            RPClass rpclass = new RPClass(RPCLASS_NAME);
+            rpclass.add(DefinitionClass.ATTRIBUTE, FIELD, Type.VERY_LONG_STRING);
+            rpclass.add(DefinitionClass.ATTRIBUTE, DESC, Type.LONG_STRING);
+            rpclass.add(DefinitionClass.ATTRIBUTE, ROOM, Type.LONG_STRING);
+            rpclass.add(DefinitionClass.ATTRIBUTE, ACTION, Type.INT);
+            rpclass.add(DefinitionClass.ATTRIBUTE, ZoneExtension.SEPARATOR,
+                    Type.STRING);
+            addCommonAttributes(rpclass);
+        }
     }
 
     /**
@@ -54,7 +57,7 @@ public class ZoneEvent extends SimpleRPEvent {
     }
 
     /**
-     * Creates a new room event.
+     * Creates a new zone event.
      *
      * @param a action containing all the info so it can be resent from client
      * with the password
@@ -69,14 +72,18 @@ public class ZoneEvent extends SimpleRPEvent {
     }
 
     /**
-     * Creates a new room event.
+     * Creates a new zone event.
      *
      * @param zone room added/deleted from server
      * @param action either add or remove
      */
     public ZoneEvent(ISimpleRPZone zone, int action) {
         super(RPCLASS_NAME);
-        put(FIELD, zone.getName());
+        if (action == ZoneEvent.JOIN) {
+            put(ROOM, zone.getName());
+        } else {
+            put(FIELD, zone.getName());
+        }
         //Don't add the description if deleting the room...
         if (zone.getDescription() != null && !zone.getDescription().isEmpty()
                 && action != REMOVE) {
@@ -86,7 +93,7 @@ public class ZoneEvent extends SimpleRPEvent {
     }
 
     /**
-     * Creates a new room event.
+     * Creates a new zone event.
      *
      * @param s string to be sent
      * @param action either add or remove

@@ -4,23 +4,23 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import marauroa.common.game.IRPZone;
-import marauroa.common.game.RPEvent;
 import marauroa.common.game.RPObject;
 import marauroa.common.net.message.TransferContent;
-import simple.common.game.ClientObjectInterface;
 import simple.server.core.entity.RPEntityInterface;
 
 /**
  *
- * @author Javier Ortiz Bultron <javier.ortiz.78@gmail.com>
+ * @author Javier Ortiz Bultron javier.ortiz.78@gmail.com
  */
 public interface ISimpleRPZone extends IRPZone {
 
-    void add(final RPObject object, final ClientObjectInterface player);
-
-    void applyPublicEvent(RPEvent event);
-
-    void applyPublicEvent(final RPEvent event, final int delay);
+    /**
+     * Add object to the zone.
+     *
+     * @param object object to add
+     * @param player player adding the object
+     */
+    void add(final RPObject object, final RPEntityInterface player);
 
     /**
      * Return whether the zone contains one or more players.
@@ -50,21 +50,21 @@ public interface ISimpleRPZone extends IRPZone {
      * @param name player's name
      * @return the requested player or null if not found.
      */
-    ClientObjectInterface getPlayer(final String name);
+    RPEntityInterface getPlayer(final String name);
 
     /**
      * Gets all players in this zone.
      *
      * @return A list of all players.
      */
-    Collection<ClientObjectInterface> getPlayers();
+    Collection<RPEntityInterface> getPlayers();
 
     /**
      * Gets all NPCs in this zone.
      *
      * @return A list of all NPC's.
      */
-    Collection<RPEntityInterface> getNPCS();
+    Collection<RPObject> getNPCS();
 
     /**
      * Get a specific NPC.
@@ -72,7 +72,7 @@ public interface ISimpleRPZone extends IRPZone {
      * @param name NPC's name.
      * @return NPC or null if not found.
      */
-    RPEntityInterface getNPC(String name);
+    RPObject getNPC(String name);
 
     /**
      * Gets all players in this zone.
@@ -95,10 +95,16 @@ public interface ISimpleRPZone extends IRPZone {
     boolean isEmpty();
 
     /**
-     * @return the locked
+     * @return if zone is locked
      */
     boolean isLocked();
 
+    /**
+     * Check if the password is the right one.
+     *
+     * @param pass password to check
+     * @return true if correct, false otherwise
+     */
     boolean isPassword(final String pass);
 
     /**
@@ -119,9 +125,28 @@ public interface ISimpleRPZone extends IRPZone {
      */
     void setDescription(String description);
 
+    /**
+     * Set password for the zone.
+     *
+     * @param pass password to set
+     * @throws IOException
+     */
     void setPassword(final String pass) throws IOException;
 
+    /**
+     * Output the contents of the zone.
+     */
     void showZone();
 
+    /**
+     * Unlock zone.
+     */
     void unlock();
+
+    /**
+     * Get a list of both players and non-players currently on the zone.
+     *
+     * @return list of both players and non-players currently on the zone
+     */
+    Collection<RPObject> getZoneContents();
 }

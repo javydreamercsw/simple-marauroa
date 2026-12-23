@@ -1,5 +1,6 @@
 package simple.server.core.entity;
 
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import marauroa.common.game.Definition.Type;
@@ -7,7 +8,10 @@ import marauroa.common.game.RPClass;
 import marauroa.common.game.RPObject;
 import marauroa.common.game.SyntaxException;
 import marauroa.server.game.Statistics;
+import org.openide.util.Lookup;
 import org.openide.util.lookup.ServiceProvider;
+import simple.server.core.entity.api.RPEventListener;
+import simple.server.extension.MarauroaServerExtension;
 
 /**
  *
@@ -20,8 +24,8 @@ public class RPEntity extends Entity {
      * The title attribute name.
      */
     public static final String ATTR_TITLE = "title";
+    public static final String DEFAULT_RPCLASS = "rpentity";
     protected static final Statistics STATS = Statistics.getStatistics();
-    private int level;
     /**
      * the logger instance.
      */
@@ -30,12 +34,20 @@ public class RPEntity extends Entity {
 
     @Override
     public void generateRPClass() {
+        super.generateRPClass();
         try {
-            if (!RPClass.hasRPClass(RPCLASS_NAME)) {
-                RPClass entity = new RPClass(getRPClassName());
+            if (!RPClass.hasRPClass(DEFAULT_RPCLASS)) {
+                RPClass entity = new RPClass(DEFAULT_RPCLASS);
                 entity.isA(Entity.class.newInstance().getRPClassName());
                 entity.addAttribute(NAME, Type.STRING);
                 entity.addAttribute(ATTR_TITLE, Type.STRING);
+                for (MarauroaServerExtension ext
+                        : Lookup.getDefault().lookupAll(MarauroaServerExtension.class)) {
+                    ext.modifyRootEntityRPClassDefinition(entity);
+                }
+            } else if (!RPClass.hasRPClass(getRPClassName())) {
+                RPClass entity = new RPClass(getRPClassName());
+                entity.isA(DEFAULT_RPCLASS);
             }
         } catch (SyntaxException e) {
             LOG.log(Level.SEVERE, "Cannot generateRPClass", e);
@@ -52,33 +64,7 @@ public class RPEntity extends Entity {
         RPCLASS_NAME = "rpentity";
     }
 
-    /**
-     * Gets this RPEntity's outfit.
-     *
-     * Note: some RPEntities (e.g. sheep, many NPC's, all monsters) don't use
-     * the outfit system.
-     *
-     * @return The outfit, or null if this RPEntity is represented as a single
-     * sprite rather than an outfit combination.
-     */
-    @Override
-    public Outfit getOutfit() {
-        return has("outfit") ? new Outfit(getInt("outfit")) : null;
-    }
-
-    @Override
-    public void setLevel(int level) {
-        this.level = level;
-        put("level", level);
-    }
-
-    @Override
-    public int getLevel() {
-        return level;
-    }
-
-    @Override
-    public void setOutfit(Outfit o, boolean defaultValue) {
-        throw new UnsupportedOperationException("Not supported yet.");
+    public RPEntity(RPObject object, Map<String, RPEventListener> listeners) {
+        super(object, listeners);
     }
 }
