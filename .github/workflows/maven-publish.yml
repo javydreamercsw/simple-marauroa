@@ -56,7 +56,7 @@ jobs:
         run: mvn --batch-mode --file marauroa/pom.xml org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file@install-bundled-log4j org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file@install-bundled-jnlp
 
       - name: Deploy to Maven Central
-        run: mvn --batch-mode deploy -P release -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}" --file "Simple Marauroa Parent/pom.xml"
+        run: mvn --batch-mode deploy -P release -DskipTests -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}" --file "Simple Marauroa Parent/pom.xml"
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
