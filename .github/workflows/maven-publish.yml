@@ -55,8 +55,11 @@ jobs:
       - name: Install bundled local Maven dependencies
         run: mvn --batch-mode --file marauroa/pom.xml org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file@install-bundled-log4j org.apache.maven.plugins:maven-install-plugin:3.1.2:install-file@install-bundled-jnlp
 
-      - name: Deploy to Maven Central
-        run: mvn --batch-mode deploy -P release -DskipTests -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}" --file "Simple Marauroa Parent/pom.xml"
+      - name: Install Marauroa locally
+        run: mvn --batch-mode install -DskipTests --file marauroa/pom.xml
+
+      - name: Deploy snapshots to Maven Central
+        run: mvn --batch-mode deploy -P release -DskipTests -Dgpg.passphrase="${MAVEN_GPG_PASSPHRASE}" --file "Simple Marauroa Parent/pom.xml" -pl '!../marauroa'
         env:
           CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
           CENTRAL_TOKEN: ${{ secrets.CENTRAL_TOKEN }}
